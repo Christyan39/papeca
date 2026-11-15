@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id              String   @id @default(cuid())
+  name            String   @db.VarChar(160)
+  slug            String   @unique @db.VarChar(180)
+  nextOrderNumber Int      @default(1) @map("next_order_number")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  users            User[]
+  ingredients      Ingredient[]
+  menuItems        MenuItem[]
+  purchases        Purchase[]
+  orders           Order[]
+  movements        StockMovement[]
+  recipes          RecipeItem[]
+  orderIngredients OrderIngredient[]
+  ledgerEntries    LedgerEntry[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(CASHIER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+enum UserRole {
+  OWNER
+  MANAGER
+  CASHIER
+}
+
+model Ingredient {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  name      String   @db.VarChar(120)
+  unit      String   @db.VarChar(30)
+  stock     Float    @default(0)
+  minStock  Float    @default(0) @map("min_stock")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipes          RecipeItem[]
+  purchaseLines    PurchaseLine[]
+  movements        StockMovement[]
+  orderIngredients OrderIngredient[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, stock])
+  @@map("ingredients")
+}
+
+model MenuItem {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  name      String   @db.VarChar(120)
+  category  String   @db.VarChar(80)
+  price     Int
+  imageUrl  String?  @map("image_url") @db.VarChar(2048)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipe RecipeItem[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, active])
+  @@map("menu_items")
+}
+
+model RecipeItem {
+  id           String @id @default(cuid())
+  tenantId     String @map("tenant_id")
+  menuItemId   String @map("menu_item_id")
+  ingredientId String @map("ingredient_id")
+  quantity     Float
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([menuItemId, ingredientId])
+  @@index([tenantId])
+  @@map("recipe_items")
+}
+
+model Purchase {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  supplier  String?  @db.VarChar(160)
+  note      String?  @db.VarChar(500)
+  total     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  PurchaseLine[]
+
+  @@index([tenantId, createdAt])
+  @@map("purchases")
+}
+
+model PurchaseLine {
+  id           String  @id @default(cuid())
+  purchaseId   String  @map("purchase_id")
+  ingredientId String? @map("ingredient_id")
+  name         String  @db.VarChar(120)
+  quantity     Float
+  unit         String  @default("") @db.VarChar(30)
+  unitPrice    Int     @map("unit_price")
+  lineTotal    Int?    @map("line_total")
+  stockTracked Boolean @default(false) @map("stock_tracked")
+
+  purchase   Purchase    @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  ingredient Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+
+  @@index([purchaseId])
+  @@map("purchase_lines")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  tenantId        String      @map("tenant_id")
+  number          Int
+  customer        String?     @db.VarChar(120)
+  customerAddress String?     @map("customer_address") @db.VarChar(500)
+  customerPhone   String?     @map("customer_phone") @db.VarChar(30)
+  description     String?     @db.VarChar(500)
+  transferProof   String?     @map("transfer_proof") @db.MediumText
+  status          OrderStatus @default(RECEIVED)
+  paidAt          DateTime?   @map("paid_at")
+  pickedUp        Boolean     @default(false) @map("picked_up")
+  total           Int
+  stockDeducted   Boolean     @default(true) @map("stock_deducted")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines       OrderLine[]
+  ingredients OrderIngredient[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, status, createdAt])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  RECEIVED
+  PAID
+  PREPARING
+  SHIPPED
+  COMPLETED
+  CANCELED
+}
+
+model OrderLine {
+  id         String  @id @default(cuid())
+  orderId    String  @map("order_id")
+  menuItemId String? @map("menu_item_id")
+  name       String  @db.VarChar(120)
+  quantity   Int
+  unitPrice  Int     @map("unit_price")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_lines")
+}
+
+model OrderIngredient {
+  id           String  @id @default(cuid())
+  tenantId     String  @map("tenant_id")
+  orderId      String  @map("order_id")
+  ingredientId String? @map("ingredient_id")
+  name         String  @db.VarChar(120)
+  unit         String  @db.VarChar(30)
+  quantity     Float
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, orderId])
+  @@map("order_ingredients")
+}
+
+model StockMovement {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  ingredientId String   @map("ingredient_id")
+  quantity     Float
+  reason       String   @db.VarChar(40)
+  referenceId  String?  @map("reference_id") @db.VarChar(191)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([ingredientId, createdAt])
+  @@map("stock_movements")
+}
+
+model LedgerEntry {
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  kind        String   @db.VarChar(30)
+  description String   @db.VarChar(200)
+  amount      Int
+  referenceId String?  @map("reference_id") @db.VarChar(191)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, kind])
+  @@map("ledger_entries")
+}
