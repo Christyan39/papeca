@@ -90,72 +90,138 @@ export async function registerTenantAction(input: unknown): Promise<ActionResult
 
 const ingredientSchema = z.object({
   id: z.string().optional(),
-  name: z.string().trim().min(1).max(120),
-  unit: z.string().trim().min(1).max(30).transform(normalizeUnit),
+  name: z.string().trim().min(1, "Nama bahan wajib diisi.").max(120),
+  unit: z.string().trim().min(1, "Satuan wajib diisi.").max(30).transform(normalizeUnit),
   stock: z.coerce.number().finite().min(0),
   minStock: z.coerce.number().finite().min(0),
 });
 
+const saveIngredientInputSchema = z.union([
+  ingredientSchema,
+  z.array(ingredientSchema).min(1, "Minimal 1 bahan harus diisi."),
+  z.object({
+    ingredients: z.array(ingredientSchema).min(1, "Minimal 1 bahan harus diisi."),
+  }),
+]);
+
 export async function saveIngredientAction(input: unknown): Promise<ActionResult> {
   try {
     const actor = await getActor(["OWNER", "MANAGER"]);
-    const data = ingredientSchema.parse(input);
-    if (data.id) {
-      await db.$transaction(async (tx) => {
-        const existing = await tx.ingredient.findFirst({
-          where: { id: data.id, tenantId: actor.tenantId },
-          select: { stock: true, unit: true },
-        });
-        if (!existing) throw new ActionError("Bahan tidak ditemukan di tenant ini.");
-        let previousStock: number;
-        try {
-          previousStock = convertUnit(existing.stock, existing.unit, data.unit);
-          const recipes = await tx.recipeItem.findMany({
-            where: { tenantId: actor.tenantId, ingredientId: data.id },
+    const parsed = saveIngredientInputSchema.parse(input);
+    const items = Array.isArray(parsed)
+      ? parsed
+      : "ingredients" in parsed
+        ? parsed.ingredients
+        : [parsed];
+
+    const seenNames = new Set<string>();
+    for (const item of items) {
+      const lower = item.name.toLocaleLowerCase("id-ID");
+      if (seenNames.has(lower)) {
+        throw new ActionError(`Nama bahan tidak boleh duplikat: ${item.name}`);
+      }
+      seenNames.add(lower);
+    }
+
+    await db.$transaction(async (tx) => {
+      for (const data of items) {
+        if (data.id) {
+          const existing = await tx.ingredient.findFirst({
+            where: { id: data.id, tenantId: actor.tenantId },
+            select: { stock: true, unit: true },
           });
-          for (const recipe of recipes) {
-            await tx.recipeItem.update({
-              where: { id: recipe.id },
-              data: { quantity: convertUnit(recipe.quantity, existing.unit, data.unit) },
+          if (!existing) throw new ActionError("Bahan tidak ditemukan di tenant ini.");
+          let previousStock: number;
+          try {
+            previousStock = convertUnit(existing.stock, existing.unit, data.unit);
+            const recipes = await tx.recipeItem.findMany({
+              where: { tenantId: actor.tenantId, ingredientId: data.id },
+            });
+            for (const recipe of recipes) {
+              await tx.recipeItem.update({
+                where: { id: recipe.id },
+                data: { quantity: convertUnit(recipe.quantity, existing.unit, data.unit) },
+              });
+            }
+          } catch {
+            throw new ActionError("Satuan lama tidak dapat dikonversi. Pilih satuan dari kelompok yang sama.");
+          }
+          await tx.ingredient.update({
+            where: { id: data.id },
+            data: { name: data.name, unit: data.unit, stock: data.stock, minStock: data.minStock },
+          });
+          if (previousStock !== data.stock) {
+            await tx.stockMovement.create({
+              data: {
+                tenantId: actor.tenantId,
+                ingredientId: data.id,
+                quantity: data.stock - previousStock,
+                reason: "ADJUSTMENT",
+                createdById: actor.id,
+              },
             });
           }
-        } catch {
-          throw new ActionError("Satuan lama tidak dapat dikonversi. Pilih satuan dari kelompok yang sama.");
-        }
-        await tx.ingredient.update({
-          where: { id: data.id },
-          data: { name: data.name, unit: data.unit, stock: data.stock, minStock: data.minStock },
-        });
-        if (previousStock !== data.stock) {
-          await tx.stockMovement.create({
-            data: {
-              tenantId: actor.tenantId,
-              ingredientId: data.id!,
-              quantity: data.stock - previousStock,
-              reason: "ADJUSTMENT",
-            },
+        } else {
+          const existingByName = await tx.ingredient.findFirst({
+            where: { tenantId: actor.tenantId, name: data.name },
+            select: { id: true, stock: true, unit: true },
           });
+          if (existingByName) {
+            let previousStock: number;
+            try {
+              previousStock = convertUnit(existingByName.stock, existingByName.unit, data.unit);
+              const recipes = await tx.recipeItem.findMany({
+                where: { tenantId: actor.tenantId, ingredientId: existingByName.id },
+              });
+              for (const recipe of recipes) {
+                await tx.recipeItem.update({
+                  where: { id: recipe.id },
+                  data: { quantity: convertUnit(recipe.quantity, existingByName.unit, data.unit) },
+                });
+              }
+            } catch {
+              throw new ActionError(`Bahan "${data.name}" sudah ada dengan satuan berbeda yang tidak kompatibel.`);
+            }
+            await tx.ingredient.update({
+              where: { id: existingByName.id },
+              data: { unit: data.unit, stock: data.stock, minStock: data.minStock },
+            });
+            if (previousStock !== data.stock) {
+              await tx.stockMovement.create({
+                data: {
+                  tenantId: actor.tenantId,
+                  ingredientId: existingByName.id,
+                  quantity: data.stock - previousStock,
+                  reason: "ADJUSTMENT",
+                  createdById: actor.id,
+                },
+              });
+            }
+          } else {
+            const ingredient = await tx.ingredient.create({
+              data: { ...data, tenantId: actor.tenantId, createdById: actor.id },
+            });
+            if (data.stock > 0) {
+              await tx.stockMovement.create({
+                data: {
+                  tenantId: actor.tenantId,
+                  ingredientId: ingredient.id,
+                  quantity: data.stock,
+                  reason: "INITIAL",
+                  createdById: actor.id,
+                },
+              });
+            }
+          }
         }
-      });
-    } else {
-      await db.$transaction(async (tx) => {
-        const ingredient = await tx.ingredient.create({
-          data: { ...data, tenantId: actor.tenantId },
-        });
-        if (data.stock > 0) {
-          await tx.stockMovement.create({
-            data: {
-              tenantId: actor.tenantId,
-              ingredientId: ingredient.id,
-              quantity: data.stock,
-              reason: "INITIAL",
-            },
-          });
-        }
-      });
-    }
+      }
+    });
+
     revalidatePath("/");
-    return { success: true, message: "Bahan berhasil disimpan." };
+    const message = items.length > 1
+      ? `${items.length} bahan berhasil disimpan.`
+      : "Bahan berhasil disimpan.";
+    return { success: true, message };
   } catch (error) {
     if (error instanceof z.ZodError) return { success: false, error: error.issues[0]?.message ?? "Data bahan tidak valid." };
     return failure(error);
@@ -213,7 +279,14 @@ export async function saveMenuAction(input: unknown): Promise<ActionResult> {
         await tx.recipeItem.deleteMany({ where: { tenantId: actor.tenantId, menuItemId: menuId } });
       } else {
         const item = await tx.menuItem.create({
-          data: { tenantId: actor.tenantId, name: data.name, category: data.category, price: data.price, imageUrl: data.imageUrl || null },
+          data: {
+            tenantId: actor.tenantId,
+            name: data.name,
+            category: data.category,
+            price: data.price,
+            imageUrl: data.imageUrl || null,
+            createdById: actor.id,
+          },
         });
         menuId = item.id;
       }
@@ -322,6 +395,7 @@ export async function recordPurchaseAction(input: unknown): Promise<ActionResult
                 unit: line.newIngredient.unit,
                 stock: 0,
                 minStock: line.newIngredient.minStock,
+                createdById: actor.id,
               },
               select: { id: true, name: true, unit: true },
             })
@@ -341,6 +415,7 @@ export async function recordPurchaseAction(input: unknown): Promise<ActionResult
           supplier: data.supplier || null,
           note: data.note || null,
           total,
+          createdById: actor.id,
           lines: {
             create: resolvedLines.map(({ line, ingredient }) => ({
               name: ingredient?.name ?? line.name,
@@ -368,6 +443,7 @@ export async function recordPurchaseAction(input: unknown): Promise<ActionResult
             quantity: stockQuantity,
             reason: "PURCHASE",
             referenceId: purchase.id,
+            createdById: actor.id,
           },
         });
       }
@@ -378,6 +454,7 @@ export async function recordPurchaseAction(input: unknown): Promise<ActionResult
           description: `Pembelian${data.supplier ? ` - ${data.supplier}` : ""}`,
           amount: total,
           referenceId: purchase.id,
+          createdById: actor.id,
         },
       });
     });
@@ -479,6 +556,7 @@ export async function createOrderAction(input: unknown): Promise<ActionResult> {
           paidAt: data.directSale || data.paid ? new Date() : null,
           pickedUp: data.directSale || data.pickedUp,
           total,
+          createdById: actor.id,
           lines: {
             create: menus.map((menu) => ({
               menuItemId: menu.id,
@@ -516,6 +594,7 @@ export async function createOrderAction(input: unknown): Promise<ActionResult> {
             quantity: -part.quantity,
             reason: "ORDER",
             referenceId: order.id,
+            createdById: actor.id,
           },
         });
       }
@@ -539,6 +618,7 @@ export async function createOrderAction(input: unknown): Promise<ActionResult> {
             description: `${data.directSale ? "Penjualan langsung" : "Penjualan pesanan"} #${String(order.number).padStart(4, "0")}`,
             amount: total,
             referenceId: order.id,
+            createdById: actor.id,
           },
         });
       }
@@ -601,6 +681,7 @@ export async function updateOrderStatusAction(orderId: string, nextStatus: strin
                 quantity: restoredQuantity,
                 reason: "ORDER_REVERSAL",
                 referenceId: order.id,
+                createdById: actor.id,
               },
             });
           }
@@ -614,6 +695,7 @@ export async function updateOrderStatusAction(orderId: string, nextStatus: strin
               description: `Pembatalan pesanan #${order.number}`,
               amount: -order.total,
               referenceId: order.id,
+              createdById: actor.id,
             },
           });
         }
@@ -637,6 +719,7 @@ export async function updateOrderStatusAction(orderId: string, nextStatus: strin
             description: `Penjualan pesanan #${order.number}`,
             amount: order.total,
             referenceId: order.id,
+            createdById: actor.id,
           },
         });
       }
@@ -666,6 +749,7 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
         email: data.email.toLowerCase(),
         passwordHash: await bcrypt.hash(data.password, 12),
         role: data.role,
+        createdById: actor.id,
       },
     });
     revalidatePath("/");

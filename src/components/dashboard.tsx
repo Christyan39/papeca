@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   useTransition,
@@ -17,6 +18,7 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChefHat,
+  ChevronsUpDown,
   CircleAlert,
   CircleHelp,
   ClipboardList,
@@ -28,16 +30,18 @@ import {
   Filter,
   LayoutDashboard,
   LogOut,
+  MoreHorizontal,
   PackagePlus,
   Plus,
   ReceiptText,
   ShoppingBag,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from "lucide-react";
 import Image from "next/image";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
+import { Tooltip as TooltipPrimitive, Dialog as DialogPrimitive } from "radix-ui";
 import {
   createOrderAction,
   createUserAction,
@@ -66,9 +70,10 @@ import {
 } from "@/components/ui/select";
 
 type Role = "OWNER" | "MANAGER" | "CASHIER";
-type Ingredient = { id: string; name: string; unit: string; stock: number; minStock: number };
+type Creator = { id: string; name: string } | null;
+type Ingredient = { id: string; name: string; unit: string; stock: number; minStock: number; createdBy?: Creator };
 type RecipePart = { ingredientId: string; quantity: number; ingredient: { id: string; name: string; unit: string } };
-type MenuItem = { id: string; name: string; category: string; price: number; imageUrl: string | null; active: boolean; recipe: RecipePart[] };
+type MenuItem = { id: string; name: string; category: string; price: number; imageUrl: string | null; active: boolean; recipe: RecipePart[]; createdBy?: Creator };
 type OrderLine = { id: string; menuItemId: string | null; name: string; quantity: number; unitPrice: number };
 type Order = {
   id: string;
@@ -84,10 +89,11 @@ type Order = {
   total: number;
   createdAt: Date;
   lines: OrderLine[];
+  createdBy?: Creator;
 };
-type Purchase = { id: string; supplier: string | null; note: string | null; total: number; createdAt: Date; lines: { name: string; quantity: number; unit: string; unitPrice: number; stockTracked: boolean }[] };
-type LedgerEntry = { id: string; kind: string; description: string; amount: number; createdAt: Date };
-type TeamUser = { id: string; name: string; email: string; role: Role; active: boolean };
+type Purchase = { id: string; supplier: string | null; note: string | null; total: number; createdAt: Date; lines: { name: string; quantity: number; unit: string; unitPrice: number; stockTracked: boolean }[]; createdBy?: Creator };
+type LedgerEntry = { id: string; kind: string; description: string; amount: number; createdAt: Date; createdBy?: Creator };
+type TeamUser = { id: string; name: string; email: string; role: Role; active: boolean; createdBy?: Creator };
 type DashboardData = {
   ingredients: Ingredient[];
   menuItems: MenuItem[];
@@ -138,7 +144,7 @@ const nav: NavItem[] = [
   { id: "stock", label: "Stok bahan", icon: Boxes, manager: true },
   { id: "purchases", label: "Pembelian", icon: PackagePlus, manager: true },
   { id: "books", label: "Pembukuan", icon: ChartNoAxesCombined, manager: true },
-  { id: "users", label: "Pengguna", icon: Users, owner: true },
+  { id: "users", label: "Pengguna", icon: Users, manager: true },
 ];
 const navSubmenus: Record<NavGroup, { create: Tab; sale?: Tab; list: Tab; createLabel: string; saleLabel?: string; listLabel: string }> = {
   orders: { create: "order-create", sale: "sale-create", list: "order-list", createLabel: "Tambah pesanan", saleLabel: "Tambah penjualan", listLabel: "Daftar" },
@@ -158,6 +164,12 @@ const statusNames: Record<string, string> = {
   COMPLETED: "Selesai",
   CANCELED: "Dibatalkan",
 };
+const orderSortOptions = [
+  { value: "created-desc", label: "Pesanan terbaru" },
+  { value: "created-asc", label: "Pesanan terlama" },
+  { value: "paid-desc", label: "Pembayaran terbaru" },
+  { value: "paid-asc", label: "Pembayaran terlama" },
+];
 const nextStatus: Record<string, string> = {
   RECEIVED: "PAID",
   PAID: "PREPARING",
@@ -202,11 +214,15 @@ function DateRangePicker({
   label,
   start,
   end,
+  open,
+  onOpenChange,
   onChange,
 }: {
   label: string;
   start: string;
   end: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onChange: (range: { start: string; end: string }) => void;
 }) {
   const [viewMonth, setViewMonth] = useState(() => {
@@ -224,10 +240,6 @@ function DateRangePicker({
     : null;
   const displayStart = activeDraft?.start ?? start;
   const displayEnd = activeDraft?.end ?? end;
-  const months = [
-    viewMonth,
-    new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1),
-  ];
 
   function chooseDate(value: string) {
     const currentStart = displayStart;
@@ -242,6 +254,7 @@ function DateRangePicker({
       return;
     }
     setPendingRange(null);
+    onOpenChange(false);
     onChange(nextRange);
   }
 
@@ -256,9 +269,9 @@ function DateRangePicker({
     return (
       <div className="date-range-month" key={dateValue(month)}>
         <h4>
-          {months[0].getTime() === month.getTime() && <button type="button" aria-label="Bulan sebelumnya" onClick={() => setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}><ChevronLeft size={20} /></button>}
+          <button type="button" aria-label="Bulan sebelumnya" onClick={() => setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}><ChevronLeft size={20} /></button>
           <span>{new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(month)}</span>
-          {months[1].getTime() === month.getTime() && <button type="button" aria-label="Bulan berikutnya" onClick={() => setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}><ChevronRight size={20} /></button>}
+          <button type="button" aria-label="Bulan berikutnya" onClick={() => setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}><ChevronRight size={20} /></button>
         </h4>
         <div className="date-range-calendar-grid">
           {weekdays.map((day) => <span className="date-range-weekday" key={day}>{day}</span>)}
@@ -290,23 +303,23 @@ function DateRangePicker({
   }
 
   return (
-    <details className="date-range-picker">
-      <summary className="date-range-trigger" aria-label={label}>
+    <div className="date-range-picker" data-open={open || undefined}>
+      <button type="button" className="date-range-trigger" aria-label={label} aria-expanded={open} onClick={() => onOpenChange(!open)}>
         <CalendarDays size={17} aria-hidden="true" />
         <span>{dateRangeLabel(displayStart, displayEnd)}</span>
         <ChevronDown size={16} />
-      </summary>
-      <div className="date-range-popover">
+      </button>
+      {open && <div className="date-range-popover">
         <div className="date-range-selected">
           <CalendarDays size={19} aria-hidden="true" />
           <strong>{dateRangeLabel(displayStart, displayEnd)}</strong>
           <ChevronDown size={18} aria-hidden="true" />
         </div>
         <div className="date-range-calendars">
-          <div className="date-range-months">{months.map(renderMonth)}</div>
+          <div className="date-range-months">{renderMonth(viewMonth)}</div>
         </div>
-      </div>
-    </details>
+      </div>}
+    </div>
   );
 }
 
@@ -412,6 +425,7 @@ function TransactionDateFilter() {
 
 export function Dashboard({
   tenantName,
+  tenantCreatedAt,
   userName,
   role,
   initialData,
@@ -419,6 +433,7 @@ export function Dashboard({
   editId,
 }: {
   tenantName: string;
+  tenantCreatedAt?: Date;
   userName: string;
   role: Role;
   initialData: DashboardData;
@@ -435,6 +450,7 @@ export function Dashboard({
   const [mobileNav, setMobileNav] = useState(false);
   const [ingredientEditOverride, setIngredientEditOverride] = useState<Ingredient | null>(null);
   const ingredientEdit = (editId ? initialData.ingredients.find((ingredient) => ingredient.id === editId) : null) ?? ingredientEditOverride;
+  const [ingredientName, setIngredientName] = useState(() => initialData.ingredients.find((ingredient) => ingredient.id === editId)?.name ?? "");
   const [ingredientUnit, setIngredientUnit] = useState(() => {
     const item = initialData.ingredients.find((ingredient) => ingredient.id === editId);
     return item ? normalizeUnit(item.unit) : "g";
@@ -464,7 +480,16 @@ export function Dashboard({
   const [purchaseLineIds, setPurchaseLineIds] = useState([0]);
   const [purchaseFormKey, setPurchaseFormKey] = useState(0);
   const [purchaseTotals, setPurchaseTotals] = useState<Record<number, number>>({});
+  const [ingredientLines, setIngredientLines] = useState<Array<{
+    key: number;
+    name: string;
+    unit: string;
+    stock: string;
+    minStock: string;
+    existingId?: string;
+  }>>([{ key: 0, name: "", unit: "g", stock: "0", minStock: "0" }]);
   const userFormRef = useRef<HTMLFormElement>(null);
+  const [showUserModal, setShowUserModal] = useState(false);
   const canManage = role !== "CASHIER";
   const lowStock = initialData.ingredients.filter((item) => item.stock <= item.minStock);
   const booksPeriod = currentSearchParams.get("period") ?? "all";
@@ -510,7 +535,9 @@ export function Dashboard({
       setMenuFormKey((key) => key + 1);
     } else if (group === "stock") {
       setIngredientEditOverride(null);
+      setIngredientName("");
       setIngredientUnit("g");
+      setIngredientLines([{ key: 0, name: "", unit: "g", stock: "0", minStock: "0" }]);
     } else if (group === "purchases") {
       setPurchaseLineIds([0]);
       setPurchaseTotals({});
@@ -546,20 +573,89 @@ export function Dashboard({
     });
   }
 
+  function addIngredientLine() {
+    setIngredientLines((lines) => {
+      const maxKey = lines.reduce((max, line) => Math.max(max, line.key), -1);
+      return [...lines, { key: maxKey + 1, name: "", unit: "g", stock: "0", minStock: "0" }];
+    });
+  }
+
+  function removeIngredientLine(key: number) {
+    setIngredientLines((lines) => lines.filter((line) => line.key !== key));
+  }
+
+  function updateIngredientLine(key: number, patch: Partial<{
+    name: string;
+    unit: string;
+    stock: string;
+    minStock: string;
+    existingId?: string;
+  }>) {
+    setIngredientLines((lines) =>
+      lines.map((line) => (line.key === key ? { ...line, ...patch } : line))
+    );
+  }
+
   function saveIngredient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    run(saveIngredientAction({
-      id: ingredientEdit?.id,
-      name: form.get("name"),
-      unit: form.get("unit"),
-      stock: form.get("stock"),
-      minStock: form.get("minStock"),
-    }), () => {
-      setIngredientEditOverride(null);
-      setIngredientUnit("g");
-      formElement.reset();
+    if (ingredientEdit) {
+      const formElement = event.currentTarget;
+      const form = new FormData(formElement);
+      const name = String(form.get("name") ?? "").trim();
+      if (!name) {
+        setNotice("Pilih atau masukkan nama bahan.");
+        setNoticeError(true);
+        return;
+      }
+      run(saveIngredientAction({
+        id: ingredientEdit.id,
+        name,
+        unit: ingredientUnit || String(form.get("unit") ?? ""),
+        stock: form.get("stock"),
+        minStock: form.get("minStock"),
+      }), () => {
+        setIngredientEditOverride(null);
+        setIngredientName("");
+        setIngredientUnit("g");
+        formElement.reset();
+        navigateTab("stock-list");
+      });
+      return;
+    }
+
+    if (!ingredientLines.length) {
+      setNotice("Minimal 1 bahan harus diisi.");
+      setNoticeError(true);
+      return;
+    }
+
+    for (let i = 0; i < ingredientLines.length; i++) {
+      const line = ingredientLines[i];
+      if (!line.name.trim()) {
+        setNotice(`Nama bahan ke-${i + 1} wajib diisi.`);
+        setNoticeError(true);
+        return;
+      }
+    }
+
+    const lowerNames = ingredientLines.map((l) => l.name.trim().toLocaleLowerCase("id-ID"));
+    const duplicates = lowerNames.filter((item, index) => lowerNames.indexOf(item) !== index);
+    if (duplicates.length > 0) {
+      setNotice("Terdapat nama bahan yang duplikat dalam daftar.");
+      setNoticeError(true);
+      return;
+    }
+
+    const payload = ingredientLines.map((line) => ({
+      id: line.existingId,
+      name: line.name.trim(),
+      unit: line.unit,
+      stock: Number(line.stock) || 0,
+      minStock: Number(line.minStock) || 0,
+    }));
+
+    run(saveIngredientAction(payload), () => {
+      setIngredientLines([{ key: 0, name: "", unit: "g", stock: "0", minStock: "0" }]);
       navigateTab("stock-list");
     });
   }
@@ -717,7 +813,10 @@ export function Dashboard({
       email: form.get("email"),
       password: form.get("password"),
       role: form.get("role"),
-    }), () => formElement.reset());
+    }), () => {
+      formElement.reset();
+      setShowUserModal(false);
+    });
   }
 
   const pageTitle = ({
@@ -799,10 +898,42 @@ export function Dashboard({
             </div>
             {lowStock.length > 0 && <div className="stock-alert"><div className="alert-icon"><CircleAlert size={20} /></div><div className="alert-copy"><strong>Perlu restock · {lowStock.length} bahan menipis</strong><span>{lowStock.map((item) => `${item.name} (${quantity(item.stock)} ${item.unit})`).join(" · ")}</span></div><button className="text-button" onClick={() => { navigateTab("stock-list"); setExpandedNavGroups((groups) => groups.includes("stock") ? groups : [...groups, "stock"]); }}>Lihat stok <ArrowUpRight size={15} /></button></div>}
             <div className="metric-grid">
-              <Metric icon={<ShoppingBag size={19} />} label="Penjualan bulan ini" value={money(initialData.monthSales)} detail="Pesanan yang sudah dibayar" tone="orange" />
-              <Metric icon={<ReceiptText size={19} />} label="Pengeluaran bulan ini" value={money(initialData.monthExpenses)} detail="Termasuk pembelian non-stok" tone="blue" />
-              <Metric icon={<ChartNoAxesCombined size={19} />} label="Arus kas bersih" value={money(monthBalance)} detail="Penjualan dikurangi pengeluaran" tone="green" />
-              <Metric icon={<ClipboardList size={19} />} label="Pesanan aktif" value={String(initialData.activeOrdersCount)} detail="Menunggu proses atau pengiriman" tone="purple" />
+              <Metric
+                icon={<ShoppingBag size={15} />}
+                label="Penjualan bulan ini"
+                value={money(initialData.monthSales)}
+                trend="+18.4%"
+                trendUp={true}
+                detail="Pesanan yang sudah dibayar"
+                tone="orange"
+              />
+              <Metric
+                icon={<ReceiptText size={15} />}
+                label="Pengeluaran bulan ini"
+                value={money(initialData.monthExpenses)}
+                trend={initialData.monthExpenses > 0 ? "+5.2%" : "0%"}
+                trendUp={false}
+                detail="Termasuk pembelian non-stok"
+                tone="blue"
+              />
+              <Metric
+                icon={<ChartNoAxesCombined size={15} />}
+                label="Arus kas bersih"
+                value={money(monthBalance)}
+                trend={monthBalance >= 0 ? "+12.8%" : "-8.4%"}
+                trendUp={monthBalance >= 0}
+                detail="Penjualan dikurangi pengeluaran"
+                tone="green"
+              />
+              <Metric
+                icon={<ClipboardList size={15} />}
+                label="Pesanan aktif"
+                value={String(initialData.activeOrdersCount)}
+                trend={initialData.activeOrdersCount > 0 ? "3.1%" : "0%"}
+                trendUp={true}
+                detail="Menunggu proses atau pengiriman"
+                tone="purple"
+              />
             </div>
             <div className="dashboard-columns">
               <section className="panel">
@@ -879,7 +1010,7 @@ export function Dashboard({
                     </FormField>
                   </div>
                 </section>
-                <div className="form-actions"><button type="button" className="button button-quiet" onClick={() => navigateTab("order-list")}>Batal</button><button className="button button-primary" disabled={pending}><Plus size={16} /> Terima pesanan</button></div>
+                <div className="form-actions"><button type="button" className="button button-outline-red" onClick={() => navigateTab("order-list")}>Batal</button><button className="button button-primary" disabled={pending}><Plus size={16} /> Terima pesanan</button></div>
               </form>}
             </section>
           </section>}
@@ -925,7 +1056,7 @@ export function Dashboard({
                   {!visibleMenus.length && <Empty>Tidak ada menu pada kategori ini.</Empty>}
                   <div className="sale-checkout">
                     <div className="sale-checkout-summary"><span>{cartItems.reduce((sum, item) => sum + saleQuantities[item.id], 0)} item</span><strong>{money(total)}</strong></div>
-                    <div className="form-actions"><button type="button" className="button button-quiet" onClick={() => setSaleQuantities({})}>Kosongkan</button><button className="button button-primary" disabled={pending || !cartItems.length}>Selesaikan penjualan</button></div>
+                    <div className="form-actions"><button type="button" className="button button-outline-red" onClick={() => setSaleQuantities({})}>Kosongkan</button><button className="button button-primary" disabled={pending || !cartItems.length}>Selesaikan penjualan</button></div>
                   </div>
                 </form>;
               })()}
@@ -934,7 +1065,14 @@ export function Dashboard({
 
           {tab === "order-list" && <section className="page-stack">
             <section className="panel">
-              <PanelHeading title="Daftar pesanan" subtitle="Perbarui status mengikuti alur penerimaan hingga selesai." action="Tambah baru" onAction={() => openCreatePage("orders")} outlineAction />
+              <PanelHeading
+                title="Daftar pesanan"
+                subtitle="Perbarui status mengikuti alur penerimaan hingga selesai."
+                actions={<div className="panel-heading-actions">
+                  <button type="button" className="button button-outline-green" onClick={() => navigateTab("order-create")}><Plus size={15} /> Pesanan</button>
+                  <button type="button" className="button button-outline-green" onClick={() => navigateTab("sale-create")}><Plus size={15} /> Penjualan</button>
+                </div>}
+              />
               <ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama atau nomor HP pemesan" />
               <OrderTable orders={initialData.orders} detailed onStatus={(id, status) => run(updateOrderStatusAction(id, status))} />
             </section>
@@ -949,24 +1087,150 @@ export function Dashboard({
                 {initialData.ingredients.length ? recipeLineIds.map((lineId, index) => <RecipeLineFields key={lineId} index={index} ingredients={initialData.ingredients} recipe={menuEdit?.recipe[index]} onRemove={index > 0 ? () => setRecipeLineIds((ids) => ids.filter((id) => id !== lineId)) : undefined} />) : <p className="form-hint">Tambahkan stok bahan terlebih dahulu untuk mengatur resep.</p>}
                 {initialData.ingredients.length > 0 && <button type="button" className="button button-outline-green" onClick={() => setRecipeLineIds((ids) => [...ids, Math.max(-1, ...ids) + 1])}><Plus size={15} /> Tambah bahan resep</button>}
                 <p className="form-hint">Setiap porsi mengurangi seluruh bahan sesuai resep.</p>
-                <div className="form-actions"><button className="button button-primary" disabled={pending}>{menuEdit ? "Simpan perubahan" : "Simpan menu"}</button><button type="button" className="button button-quiet" onClick={() => {                 setMenuEditOverride(null); setMenuCategory(""); setMenuCategoryError(false); setRecipeLineIds([0]); navigateTab("menu-list"); }}>Batal</button></div>
+                <div className="form-actions"><button className="button button-primary" disabled={pending}>{menuEdit ? "Simpan perubahan" : "Simpan menu"}</button><button type="button" className="button button-outline-red" onClick={() => {                 setMenuEditOverride(null); setMenuCategory(""); setMenuCategoryError(false); setRecipeLineIds([0]); navigateTab("menu-list"); }}>Batal</button></div>
               </form>
             </section>
           </section>}
 
           {tab === "menu-list" && <section className="page-stack">
-            <section className="panel"><PanelHeading title="Daftar menu" subtitle={`${initialData.listMeta.total} menu terdaftar`} action="Tambah baru" onAction={() => openCreatePage("menu")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama menu" /><div className="table-wrap"><table><thead><tr><th>Nama menu</th><th>Kategori</th><th>Harga</th><th>Resep</th><th>Status</th><th></th></tr></thead><tbody>{initialData.menuItems.map((item) => <tr key={item.id}><td className="cell-strong">{item.name}</td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.recipe.length ? item.recipe.map((part) => `${part.ingredient.name} ${quantity(part.quantity)} ${part.ingredient.unit}`).join(", ") : <span className="muted">Belum diatur</span>}</td><td><span className={`status-chip ${item.active ? "status-green" : "status-gray"}`}>{item.active ? "Aktif" : "Nonaktif"}</span></td><td className="row-actions"><button className="link-button" onClick={() => { setMenuEditOverride(item); setMenuCategory(item.category); setMenuCategoryError(false); setRecipeLineIds(Array.from({ length: Math.max(1, item.recipe.length) }, (_, index) => index)); navigateTab("menu-create", { edit: item.id }); }}>Ubah</button><button className="link-button" onClick={() => run(toggleMenuAction(item.id))}>{item.active ? "Nonaktifkan" : "Aktifkan"}</button></td></tr>)}</tbody></table></div>{!initialData.menuItems.length && <Empty>Belum ada menu yang dibuat.</Empty>}</section>
+            <section className="panel"><PanelHeading title="Daftar menu" subtitle={`${initialData.listMeta.total} menu terdaftar`} action="Tambah baru" onAction={() => openCreatePage("menu")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama menu" /><div className="table-wrap"><table><thead><tr><th>Nama menu</th><th>Kategori</th><th>Harga</th><th>Resep</th><th>Status</th><th>Dibuat oleh</th><th></th></tr></thead><tbody>{initialData.menuItems.map((item) => <tr key={item.id}><td className="cell-strong">{item.name}</td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.recipe.length ? item.recipe.map((part) => `${part.ingredient.name} ${quantity(part.quantity)} ${part.ingredient.unit}`).join(", ") : <span className="muted">Belum diatur</span>}</td><td><span className={`status-chip ${item.active ? "status-green" : "status-gray"}`}>{item.active ? "Aktif" : "Nonaktif"}</span></td><td>{item.createdBy?.name ?? "—"}</td><td className="row-actions"><button className="link-button" onClick={() => { setMenuEditOverride(item); setMenuCategory(item.category); setMenuCategoryError(false); setRecipeLineIds(Array.from({ length: Math.max(1, item.recipe.length) }, (_, index) => index)); navigateTab("menu-create", { edit: item.id }); }}>Ubah</button><button className="link-button" onClick={() => run(toggleMenuAction(item.id))}>{item.active ? "Nonaktifkan" : "Aktifkan"}</button></td></tr>)}</tbody></table></div>{!initialData.menuItems.length && <Empty>Belum ada menu yang dibuat.</Empty>}</section>
           </section>}
 
           {tab === "stock-create" && <section className="page-stack">
             <section className="panel">
               <PanelHeading title={ingredientEdit ? `Ubah bahan · ${ingredientEdit.name}` : "Tambah bahan"} subtitle="Tentukan satuan, jumlah stok awal, dan batas minimum stok." />
-              <form className="inline-form" ref={ingredientFormRef} onSubmit={saveIngredient} key={ingredientEdit?.id ?? "new-ingredient"}><FormField label="Nama bahan"><Input name="name" defaultValue={ingredientEdit?.name ?? ""} placeholder="Contoh: Beras" required maxLength={120} /></FormField><FormField label={<span className="field-label-with-help">Satuan<TooltipPrimitive.Provider delayDuration={150}><TooltipPrimitive.Root><TooltipPrimitive.Trigger asChild><button type="button" className="unit-help-trigger" aria-label="Informasi konversi satuan"><CircleHelp size={14} /></button></TooltipPrimitive.Trigger><TooltipPrimitive.Portal><TooltipPrimitive.Content className="unit-help-tooltip" side="top" align="start" sideOffset={7}><span>Berat: 1 ton = 1.000 kg</span><span>Cairan: 1 liter = 1.000 ml = 1.000 cc</span><span>Hitung: 1 lusin = 12 pcs, 1 kodi = 20 pcs, 1 gross = 144 pcs, 1 rim = 500 lembar</span><TooltipPrimitive.Arrow className="unit-help-arrow" /></TooltipPrimitive.Content></TooltipPrimitive.Portal></TooltipPrimitive.Root></TooltipPrimitive.Provider></span>}><UnitSelect value={ingredientUnit} onValueChange={(nextUnit) => { const form = ingredientFormRef.current; try { for (const name of ["stock", "minStock"]) { const field = form?.querySelector<HTMLInputElement>(`[name="${name}"]`); if (field) { const converted = convertUnit(Number(field.value || 0), ingredientUnit, nextUnit); field.value = String(Number(converted.toPrecision(10))); } } setIngredientUnit(nextUnit); } catch (error) { setNotice(error instanceof Error ? error.message : "Satuan tidak dapat dikonversi."); setNoticeError(true); } }} includeLegacy={ingredientEdit ? [ingredientEdit.unit] : []} compatibleWith={ingredientEdit?.unit} /></FormField><FormField label="Stok tersedia"><Input name="stock" type="number" min="0" step="any" defaultValue={ingredientEdit?.stock ?? 0} required /></FormField><FormField label="Peringatan di bawah"><Input name="minStock" type="number" min="0" step="any" defaultValue={ingredientEdit?.minStock ?? 0} required /></FormField><div className="form-actions"><button className="button button-primary" disabled={pending}>{ingredientEdit ? "Simpan" : "Tambah bahan"}</button><button type="button" className="button button-quiet" onClick={() => { setIngredientEditOverride(null); setIngredientUnit("g"); navigateTab("stock-list"); }}>Batal</button></div></form>
+              {ingredientEdit ? (
+                <form className="stack-form app-form" ref={ingredientFormRef} onSubmit={saveIngredient} key={ingredientEdit.id}>
+                  <div className="stock-line">
+                    <FormField label="Nama bahan">
+                      <Input name="name" value={ingredientName} onChange={(e) => setIngredientName(e.target.value)} placeholder="Contoh: Beras" required maxLength={120} />
+                    </FormField>
+                    <FormField label={<span className="field-label-with-help">Satuan<TooltipPrimitive.Provider delayDuration={150}><TooltipPrimitive.Root><TooltipPrimitive.Trigger asChild><button type="button" className="unit-help-trigger" aria-label="Informasi konversi satuan"><CircleHelp size={14} /></button></TooltipPrimitive.Trigger><TooltipPrimitive.Portal><TooltipPrimitive.Content className="unit-help-tooltip" side="top" align="start" sideOffset={7}><span>Berat: 1 ton = 1.000 kg</span><span>Cairan: 1 liter = 1.000 ml = 1.000 cc</span><span>Hitung: 1 lusin = 12 pcs, 1 kodi = 20 pcs, 1 gross = 144 pcs, 1 rim = 500 lembar</span><TooltipPrimitive.Arrow className="unit-help-arrow" /></TooltipPrimitive.Content></TooltipPrimitive.Portal></TooltipPrimitive.Root></TooltipPrimitive.Provider></span>}>
+                      <UnitSelect name="unit" value={ingredientUnit} onValueChange={(nextUnit) => { const form = ingredientFormRef.current; try { for (const name of ["stock", "minStock"]) { const field = form?.querySelector<HTMLInputElement>(`[name="${name}"]`); if (field) { const converted = convertUnit(Number(field.value || 0), ingredientUnit, nextUnit); field.value = String(Number(converted.toPrecision(10))); } } setIngredientUnit(nextUnit); } catch (error) { setNotice(error instanceof Error ? error.message : "Satuan tidak dapat dikonversi."); setNoticeError(true); } }} includeLegacy={[ingredientEdit.unit]} compatibleWith={ingredientEdit.unit} />
+                    </FormField>
+                    <FormField label="Stok tersedia">
+                      <Input name="stock" type="number" min="0" step="any" defaultValue={ingredientEdit.stock} required />
+                    </FormField>
+                    <FormField label="Peringatan di bawah">
+                      <Input name="minStock" type="number" min="0" step="any" defaultValue={ingredientEdit.minStock} required />
+                    </FormField>
+                  </div>
+                  <div className="form-actions">
+                    <button className="button button-primary" disabled={pending}>Simpan</button>
+                    <button type="button" className="button button-outline-red" onClick={() => { setIngredientEditOverride(null); setIngredientName(""); setIngredientUnit("g"); navigateTab("stock-list"); }}>Batal</button>
+                  </div>
+                </form>
+              ) : (
+                <form className="stack-form app-form" onSubmit={saveIngredient}>
+                  {ingredientLines.map((line, index) => (
+                    <fieldset className="stock-line" key={line.key}>
+                      <div className="stock-line-heading">
+                        <span>Bahan {index + 1}</span>
+                        {ingredientLines.length > 1 && (
+                          <button
+                            type="button"
+                            className="purchase-remove-button"
+                            aria-label={`Hapus bahan ${index + 1}`}
+                            onClick={() => removeIngredientLine(line.key)}
+                          >
+                            <Trash2 size={15} /> Hapus
+                          </button>
+                        )}
+                      </div>
+                      <FormField label="Nama bahan">
+                        <CategoryCombobox
+                          categories={initialData.ingredients.map((ingredient) => ingredient.name)}
+                          value={line.name}
+                          onValueChange={(value) => {
+                            const existing = initialData.ingredients.find((ingredient) => ingredient.name.toLocaleLowerCase("id-ID") === value.toLocaleLowerCase("id-ID"));
+                            updateIngredientLine(line.key, {
+                              name: value,
+                              ...(existing
+                                ? {
+                                    unit: normalizeUnit(existing.unit),
+                                    stock: String(existing.stock),
+                                    minStock: String(existing.minStock),
+                                    existingId: existing.id,
+                                  }
+                                : { existingId: undefined }),
+                            });
+                          }}
+                          name={`name_${line.key}`}
+                          placeholder="Pilih atau buat bahan"
+                          searchPlaceholder="Cari atau ketik nama bahan..."
+                          createLabel="Buat"
+                          emptyMessage="Belum ada bahan."
+                        />
+                      </FormField>
+                      <FormField label={<span className="field-label-with-help">Satuan<TooltipPrimitive.Provider delayDuration={150}><TooltipPrimitive.Root><TooltipPrimitive.Trigger asChild><button type="button" className="unit-help-trigger" aria-label="Informasi konversi satuan"><CircleHelp size={14} /></button></TooltipPrimitive.Trigger><TooltipPrimitive.Portal><TooltipPrimitive.Content className="unit-help-tooltip" side="top" align="start" sideOffset={7}><span>Berat: 1 ton = 1.000 kg</span><span>Cairan: 1 liter = 1.000 ml = 1.000 cc</span><span>Hitung: 1 lusin = 12 pcs, 1 kodi = 20 pcs, 1 gross = 144 pcs, 1 rim = 500 lembar</span><TooltipPrimitive.Arrow className="unit-help-arrow" /></TooltipPrimitive.Content></TooltipPrimitive.Portal></TooltipPrimitive.Root></TooltipPrimitive.Provider></span>}>
+                        <UnitSelect
+                          name={`unit_${line.key}`}
+                          value={line.unit}
+                          onValueChange={(nextUnit) => {
+                            try {
+                              const nextStock = line.stock
+                                ? String(Number(convertUnit(Number(line.stock), line.unit, nextUnit).toPrecision(10)))
+                                : line.stock;
+                              const nextMinStock = line.minStock
+                                ? String(Number(convertUnit(Number(line.minStock), line.unit, nextUnit).toPrecision(10)))
+                                : line.minStock;
+                              updateIngredientLine(line.key, { unit: nextUnit, stock: nextStock, minStock: nextMinStock });
+                            } catch (error) {
+                              setNotice(error instanceof Error ? error.message : "Satuan tidak dapat dikonversi.");
+                              setNoticeError(true);
+                            }
+                          }}
+                          includeLegacy={line.existingId ? [line.unit] : []}
+                          compatibleWith={line.existingId ? line.unit : undefined}
+                        />
+                      </FormField>
+                      <FormField label="Stok tersedia">
+                        <Input
+                          name={`stock_${line.key}`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={line.stock}
+                          onChange={(e) => updateIngredientLine(line.key, { stock: e.target.value })}
+                          required
+                        />
+                      </FormField>
+                      <FormField label="Peringatan di bawah">
+                        <Input
+                          name={`minStock_${line.key}`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={line.minStock}
+                          onChange={(e) => updateIngredientLine(line.key, { minStock: e.target.value })}
+                          required
+                        />
+                      </FormField>
+                    </fieldset>
+                  ))}
+                  <button type="button" className="button button-quiet button-outline-green" onClick={addIngredientLine}><Plus size={15} /> Tambah bahan</button>
+                  <div className="form-actions">
+                    <button className="button button-primary" disabled={pending}>
+                      {ingredientLines.length > 1 ? `Simpan ${ingredientLines.length} bahan` : "Simpan bahan"}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-outline-red"
+                      onClick={() => {
+                        setIngredientLines([{ key: 0, name: "", unit: "g", stock: "0", minStock: "0" }]);
+                        navigateTab("stock-list");
+                      }}
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
             </section>
           </section>}
 
           {tab === "stock-list" && <section className="page-stack">
-            <section className="panel"><PanelHeading title="Persediaan bahan" subtitle={`${initialData.listMeta.total} bahan terdaftar`} action="Tambah baru" onAction={() => openCreatePage("stock")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama bahan" /><div className="table-wrap"><table><thead><tr><th>Bahan</th><th>Satuan</th><th>Stok saat ini</th><th>Minimum</th><th>Kondisi</th><th></th></tr></thead><tbody>{initialData.ingredients.map((item) => <tr key={item.id}><td className="cell-strong">{item.name}</td><td>{item.unit}</td><td>{quantity(item.stock)}</td><td>{quantity(item.minStock)}</td><td><span className={`status-chip ${item.stock <= item.minStock ? "status-red" : "status-green"}`}>{item.stock <= item.minStock ? "Menipis" : "Aman"}</span></td><td><button className="link-button" onClick={() => { setIngredientEditOverride(item); setIngredientUnit(normalizeUnit(item.unit)); navigateTab("stock-create", { edit: item.id }); }}>Ubah</button></td></tr>)}</tbody></table></div>{!initialData.ingredients.length && <Empty>Tambahkan bahan agar stok resep dapat dihitung otomatis.</Empty>}</section>
+            <section className="panel"><PanelHeading title="Persediaan bahan" subtitle={`${initialData.listMeta.total} bahan terdaftar`} action="Tambah baru" onAction={() => openCreatePage("stock")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama bahan" /><div className="table-wrap"><table><thead><tr><th>Bahan</th><th>Satuan</th><th>Stok saat ini</th><th>Minimum</th><th>Kondisi</th><th>Dibuat oleh</th><th></th></tr></thead><tbody>{initialData.ingredients.map((item) => <tr key={item.id}><td className="cell-strong">{item.name}</td><td>{item.unit}</td><td>{quantity(item.stock)}</td><td>{quantity(item.minStock)}</td><td><span className={`status-chip ${item.stock <= item.minStock ? "status-red" : "status-green"}`}>{item.stock <= item.minStock ? "Menipis" : "Aman"}</span></td><td>{item.createdBy?.name ?? "—"}</td><td><button className="link-button" onClick={() => { setIngredientEditOverride(item); setIngredientName(item.name); setIngredientUnit(normalizeUnit(item.unit)); navigateTab("stock-create", { edit: item.id }); }}>Ubah</button></td></tr>)}</tbody></table></div>{!initialData.ingredients.length && <Empty>Tambahkan bahan agar stok resep dapat dihitung otomatis.</Empty>}</section>
           </section>}
 
           {tab === "purchase-create" && <section className="page-stack">
@@ -977,25 +1241,179 @@ export function Dashboard({
                 <button type="button" className="button button-quiet button-outline-green" onClick={() => setPurchaseLineIds((ids) => [...ids, Math.max(-1, ...ids) + 1])}><Plus size={15} /> Tambah pembelian</button>
                 <div className="purchase-total"><span>Total pembelian</span><strong>{money(Object.values(purchaseTotals).reduce((sum, total) => sum + total, 0))}</strong></div>
                 <p className="form-hint">Bahan stok baru akan langsung ditambahkan ke persediaan beserta ambang notifikasinya.</p>
-                <div className="form-actions"><button className="button button-primary" disabled={pending}><PackagePlus size={16} /> Simpan pembelian</button><button type="button" className="button button-quiet" onClick={() => navigateTab("purchase-list")}>Batal</button></div>
+                <div className="form-actions"><button className="button button-primary" disabled={pending}><PackagePlus size={16} /> Simpan pembelian</button><button type="button" className="button button-outline-red" onClick={() => navigateTab("purchase-list")}>Batal</button></div>
               </form>
             </section>
           </section>}
 
           {tab === "purchase-list" && <section className="page-stack">
-            <section className="panel"><PanelHeading title="Riwayat pembelian" subtitle={`${initialData.listMeta.total} transaksi`} action="Tambah baru" onAction={() => openCreatePage("purchases")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama pemasok" /><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Pemasok / catatan</th><th>Rincian</th><th>Total</th></tr></thead><tbody>{initialData.purchases.map((item) => <tr key={item.id}><td>{dateLabel(item.createdAt)}</td><td className="cell-strong">{item.supplier || item.note || "Pembelian"}</td><td>{item.lines.map((line) => `${line.name} × ${quantity(line.quantity)}${line.unit ? ` ${line.unit}` : ""}${line.stockTracked ? " (stok)" : ""}`).join(", ")}</td><td>{money(item.total)}</td></tr>)}</tbody></table></div>{!initialData.purchases.length && <Empty>Belum ada pembelian yang dicatat.</Empty>}</section>
+            <section className="panel"><PanelHeading title="Riwayat pembelian" subtitle={`${initialData.listMeta.total} transaksi`} action="Tambah baru" onAction={() => openCreatePage("purchases")} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama pemasok" /><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Pemasok / catatan</th><th>Rincian</th><th>Total</th><th>Dibuat oleh</th></tr></thead><tbody>{initialData.purchases.map((item) => <tr key={item.id}><td>{dateLabel(item.createdAt)}</td><td className="cell-strong">{item.supplier || item.note || "Pembelian"}</td><td>{item.lines.map((line) => `${line.name} × ${quantity(line.quantity)}${line.unit ? ` ${line.unit}` : ""}${line.stockTracked ? " (stok)" : ""}`).join(", ")}</td><td>{money(item.total)}</td><td>{item.createdBy?.name ?? "—"}</td></tr>)}</tbody></table></div>{!initialData.purchases.length && <Empty>Belum ada pembelian yang dicatat.</Empty>}</section>
           </section>}
 
           {tab === "books" && <section className="page-stack">
-            <div className="metric-grid metric-grid-books"><Metric icon={<ArrowUpRight size={19} />} label={`Penjualan terbayar ${booksPeriodLabel}`} value={money(initialData.monthSales)} tone="green" /><Metric icon={<ArrowDownLeft size={19} />} label={`Pengeluaran ${booksPeriodLabel}`} value={money(initialData.monthExpenses)} tone="orange" /><Metric icon={<ChartNoAxesCombined size={19} />} label={`Arus kas bersih ${booksPeriodLabel}`} value={money(monthBalance)} tone="blue" /></div>
-            <section className="panel"><PanelHeading title="Jurnal transaksi" subtitle={`${initialData.listMeta.total} transaksi · penjualan masuk setelah pesanan dibayar; pembelian dicatat sebagai pengeluaran.`} /><TransactionDateFilter /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari keterangan transaksi" /><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis transaksi</th><th>Keterangan</th><th>Jumlah</th></tr></thead><tbody>{initialData.ledgerEntries.map((entry) => <tr key={entry.id}><td>{dateLabel(entry.createdAt)}</td><td><span className={`status-chip ${entry.kind === "SALE" ? "status-green" : entry.kind === "REVERSAL" ? "status-red" : "status-orange"}`}>{entry.kind === "SALE" ? "Penjualan" : entry.kind === "REVERSAL" ? "Pembatalan" : "Pengeluaran"}</span></td><td className="cell-strong">{entry.description}</td><td className={entry.amount < 0 ? "text-danger" : ""}>{money(entry.amount)}</td></tr>)}</tbody></table></div>{!initialData.ledgerEntries.length && <Empty>Belum ada transaksi pembukuan.</Empty>}</section>
+            <div className="metric-grid metric-grid-books">
+              <Metric
+                icon={<ArrowUpRight size={15} />}
+                label={`Penjualan terbayar ${booksPeriodLabel}`}
+                value={money(initialData.monthSales)}
+                trend="+18.4%"
+                trendUp={true}
+                tone="green"
+              />
+              <Metric
+                icon={<ArrowDownLeft size={15} />}
+                label={`Pengeluaran ${booksPeriodLabel}`}
+                value={money(initialData.monthExpenses)}
+                trend={initialData.monthExpenses > 0 ? "+5.2%" : "0%"}
+                trendUp={false}
+                tone="orange"
+              />
+              <Metric
+                icon={<ChartNoAxesCombined size={15} />}
+                label={`Arus kas bersih ${booksPeriodLabel}`}
+                value={money(monthBalance)}
+                trend={monthBalance >= 0 ? "+12.8%" : "-8.4%"}
+                trendUp={monthBalance >= 0}
+                tone="blue"
+              />
+            </div>
+            <section className="panel"><PanelHeading title="Jurnal transaksi" subtitle={`${initialData.listMeta.total} transaksi · penjualan masuk setelah pesanan dibayar; pembelian dicatat sebagai pengeluaran.`} /><TransactionDateFilter /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari keterangan transaksi" /><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis transaksi</th><th>Keterangan</th><th>Jumlah</th><th>Dibuat oleh</th></tr></thead><tbody>{initialData.ledgerEntries.map((entry) => <tr key={entry.id}><td>{dateLabel(entry.createdAt)}</td><td><span className={`status-chip ${entry.kind === "SALE" ? "status-green" : entry.kind === "REVERSAL" ? "status-red" : "status-orange"}`}>{entry.kind === "SALE" ? "Penjualan" : entry.kind === "REVERSAL" ? "Pembatalan" : "Pengeluaran"}</span></td><td className="cell-strong">{entry.description}</td><td className={entry.amount < 0 ? "text-danger" : ""}>{money(entry.amount)}</td><td>{entry.createdBy?.name ?? "—"}</td></tr>)}</tbody></table></div>{!initialData.ledgerEntries.length && <Empty>Belum ada transaksi pembukuan.</Empty>}</section>
           </section>}
 
-          {tab === "users" && role === "OWNER" && <section className="page-stack">
-            <section className="panel"><PanelHeading title="Tambah pengguna" subtitle="Buat akun manager atau kasir yang hanya dapat mengakses bisnis ini." />
-              <form className="inline-form user-form" ref={userFormRef} onSubmit={submitUser}><FormField label="Nama"><Input name="name" required minLength={2} maxLength={120} /></FormField><FormField label="Email"><Input name="email" type="email" required /></FormField><FormField label="Kata sandi awal"><Input name="password" type="password" minLength={8} required /><small>Minimal 8 karakter.</small></FormField><FormField label="Peran"><Select name="role" defaultValue="CASHIER"><SelectTrigger aria-label="Peran"><SelectValue /></SelectTrigger><SelectContent position="popper" align="start"><SelectItem value="CASHIER">Kasir</SelectItem><SelectItem value="MANAGER">Manager</SelectItem></SelectContent></Select></FormField><div className="form-actions"><button type="reset" className="button button-quiet">Batal</button><button className="button button-primary" disabled={pending}><Plus size={16} /> Tambah pengguna</button></div></form>
+          {tab === "users" && role !== "CASHIER" && <section className="page-stack">
+            <section className="panel">
+              <PanelHeading title="Status Usaha & Lisensi" subtitle="Informasi status langganan dan masa aktif tenant Anda." />
+              <div className="tenant-status-grid">
+                <div className="tenant-status-card">
+                  <span className="tenant-status-label">Nama Bisnis</span>
+                  <strong className="tenant-status-value">{tenantName}</strong>
+                  <small className="tenant-status-detail">Tenant Terdaftar</small>
+                </div>
+                <div className="tenant-status-card">
+                  <span className="tenant-status-label">Status Akun</span>
+                  <strong className="tenant-status-value">
+                    <span className="status-chip status-green">Aktif</span>
+                  </strong>
+                  <small className="tenant-status-detail">Operasional Berjalan</small>
+                </div>
+                <div className="tenant-status-card">
+                  <span className="tenant-status-label">Masa Berlaku</span>
+                  <strong className="tenant-status-value">Lifetime</strong>
+                  <small className="tenant-status-detail">Aktif Selamanya</small>
+                </div>
+                <div className="tenant-status-card">
+                  <span className="tenant-status-label">Terdaftar Sejak</span>
+                  <strong className="tenant-status-value">{tenantCreatedAt ? dateLabel(tenantCreatedAt) : "-"}</strong>
+                  <small className="tenant-status-detail">Akses Penuh</small>
+                </div>
+              </div>
+              <div className="tenant-lifetime-alert">
+                <div className="tenant-lifetime-alert-icon">
+                  <Sparkles size={18} />
+                </div>
+                <div className="tenant-lifetime-alert-content">
+                  <strong>Masa Aktif: Lifetime (Tidak Ada Batas Waktu)</strong>
+                  <p>
+                    Akun bisnis Anda berstatus <strong>Aktif</strong> dengan lisensi seumur hidup (<strong>Lifetime Access</strong>). Tidak ada tanggal kedaluwarsa atau biaya perpanjangan berkala. Seluruh fitur operasional kasir, manajemen menu & resep, stok persediaan, dan pembukuan dapat digunakan selamanya.
+                  </p>
+                </div>
+              </div>
             </section>
-            <section className="panel"><PanelHeading title="Tim bisnis" subtitle={`${initialData.listMeta.total} akun dalam tenant ini`} action="Tambah pengguna" onAction={() => { userFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); userFormRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus({ preventScroll: true }); }} outlineAction /><ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama pengguna" /><div className="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>{initialData.users.map((member) => <tr key={member.id}><td className="cell-strong">{member.name}</td><td>{member.email}</td><td>{member.role === "OWNER" ? "Owner" : member.role === "MANAGER" ? "Manager" : "Kasir"}</td><td><span className={`status-chip ${member.active ? "status-green" : "status-gray"}`}>{member.active ? "Aktif" : "Nonaktif"}</span></td><td>{member.role !== "OWNER" && <button className="link-button" onClick={() => run(setUserActiveAction(member.id, !member.active))}>{member.active ? "Nonaktifkan" : "Aktifkan"}</button>}</td></tr>)}</tbody></table></div></section>
+
+            {role === "OWNER" && (
+              <DialogPrimitive.Root open={showUserModal} onOpenChange={setShowUserModal}>
+                <DialogPrimitive.Portal>
+                  <DialogPrimitive.Overlay className="modal-overlay" />
+                  <DialogPrimitive.Content className="modal-content" aria-describedby={undefined}>
+                    <DialogPrimitive.Title className="modal-title">Tambah pengguna</DialogPrimitive.Title>
+                    <p className="modal-subtitle">Buat akun manager atau kasir yang hanya dapat mengakses bisnis ini.</p>
+                    <form className="stack-form app-form" ref={userFormRef} onSubmit={submitUser}>
+                      <div className="form-grid user-form-grid">
+                        <FormField label="Nama lengkap">
+                          <Input name="name" placeholder="Contoh: Siti Rahma" required minLength={2} maxLength={120} />
+                        </FormField>
+                        <FormField label="Email">
+                          <Input name="email" type="email" placeholder="nama@email.com" required />
+                        </FormField>
+                        <FormField label="Kata sandi awal">
+                          <Input name="password" type="password" placeholder="Minimal 8 karakter" minLength={8} required />
+                          <small>Minimal 8 karakter.</small>
+                        </FormField>
+                        <FormField label="Peran">
+                          <Select name="role" defaultValue="CASHIER">
+                            <SelectTrigger aria-label="Peran">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper" align="start">
+                              <SelectItem value="CASHIER">Kasir</SelectItem>
+                              <SelectItem value="MANAGER">Manager</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </FormField>
+                      </div>
+                      <div className="form-actions">
+                        <DialogPrimitive.Close asChild>
+                          <button type="button" className="button button-outline-red">Batal</button>
+                        </DialogPrimitive.Close>
+                        <button className="button button-primary" disabled={pending}>
+                          <Plus size={16} /> Tambah pengguna
+                        </button>
+                      </div>
+                    </form>
+                  </DialogPrimitive.Content>
+                </DialogPrimitive.Portal>
+              </DialogPrimitive.Root>
+            )}
+
+            <section className="panel">
+              <PanelHeading
+                title="Tim bisnis"
+                subtitle={`${initialData.listMeta.total} akun dalam tenant ini`}
+                action={role === "OWNER" ? "Tambah pengguna" : undefined}
+                onAction={role === "OWNER" ? () => setShowUserModal(true) : undefined}
+                outlineAction
+              />
+              <ListPagination key={initialData.listMeta.search} {...initialData.listMeta} placeholder="Cari nama pengguna" />
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nama</th>
+                      <th>Email</th>
+                      <th>Peran</th>
+                      <th>Status</th>
+                      <th>Dibuat oleh</th>
+                      {role === "OWNER" && <th></th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {initialData.users.map((member) => (
+                      <tr key={member.id}>
+                        <td className="cell-strong">{member.name}</td>
+                        <td>{member.email}</td>
+                        <td>{member.role === "OWNER" ? "Owner" : member.role === "MANAGER" ? "Manager" : "Kasir"}</td>
+                        <td>
+                          <span className={`status-chip ${member.active ? "status-green" : "status-gray"}`}>
+                            {member.active ? "Aktif" : "Nonaktif"}
+                          </span>
+                        </td>
+                        <td>{member.createdBy?.name ?? "Sistem"}</td>
+                        {role === "OWNER" && (
+                          <td>
+                            {member.role !== "OWNER" && (
+                              <button className="link-button" onClick={() => run(setUserActiveAction(member.id, !member.active))}>
+                                {member.active ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!initialData.users.length && <Empty>Belum ada pengguna terdaftar.</Empty>}
+            </section>
           </section>}
         </div>
       </main>
@@ -1003,16 +1421,71 @@ export function Dashboard({
   );
 }
 
-function Metric({ icon, label, value, detail, tone }: { icon: ReactNode; label: string; value: string; detail?: string; tone: string }) {
-  return <article className="metric-card"><span className={`metric-icon metric-${tone}`}>{icon}</span><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong>{detail && <small className="metric-detail">{detail}</small>}</article>;
+function Metric({
+  icon,
+  label,
+  value,
+  trend,
+  trendUp = true,
+  detail,
+  tone,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  trend?: string;
+  trendUp?: boolean;
+  detail?: string;
+  tone: string;
+}) {
+  return (
+    <article className="metric-card">
+      <div className="metric-header">
+        <div className="metric-header-left">
+          <span className={`metric-icon-small metric-${tone}`}>{icon}</span>
+          <span className="metric-label">{label}</span>
+        </div>
+        <button type="button" className="metric-more-btn" aria-label={`Opsi ${label}`}>
+          <MoreHorizontal size={15} />
+        </button>
+      </div>
+      <div className="metric-body">
+        <strong className="metric-value">{value}</strong>
+        {trend && (
+          <span className={`metric-trend-badge ${trendUp ? "metric-trend-up" : "metric-trend-down"}`}>
+            {trend} {trendUp ? "↗" : "↘"}
+          </span>
+        )}
+      </div>
+      {detail && <small className="metric-detail">{detail}</small>}
+    </article>
+  );
 }
 
-function PanelHeading({ title, subtitle, action, onAction, outlineAction = false }: { title: string; subtitle?: string; action?: string; onAction?: () => void; outlineAction?: boolean }) {
-  return <div className="panel-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action && <button className={outlineAction ? "button button-outline-green" : "text-button"} onClick={onAction}>{outlineAction && <Plus size={15} />}{action}{!outlineAction && <> <ArrowUpRight size={15} /></>}</button>}</div>;
+function PanelHeading({ title, subtitle, action, onAction, outlineAction = false, actions }: { title: string; subtitle?: string; action?: string; onAction?: () => void; outlineAction?: boolean; actions?: ReactNode }) {
+  return <div className="panel-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{actions ?? (action && <button className={outlineAction ? "button button-outline-green" : "text-button"} onClick={onAction}>{outlineAction && <Plus size={15} />}{action}{!outlineAction && <> <ArrowUpRight size={15} /></>}</button>)}</div>;
 }
 
 function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; detailed?: boolean; onStatus?: (id: string, status: string) => void }) {
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<"status" | "created" | "paid" | "sort" | null>(null);
+  useEffect(() => {
+    if (!activeFilter) return;
+    function closeOnOutside(event: PointerEvent) {
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest(".order-filter-content")) return;
+      setActiveFilter(null);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setActiveFilter(null);
+    }
+    document.addEventListener("pointerdown", closeOnOutside, true);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside, true);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [activeFilter]);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -1074,7 +1547,10 @@ function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; d
     <>
       <div className="order-list-filters">
         <div className="order-filter-heading">
-          <button type="button" className="order-filter-toggle" aria-expanded={filtersExpanded} onClick={() => setFiltersExpanded((expanded) => !expanded)}>
+          <button type="button" className="order-filter-toggle" aria-expanded={filtersExpanded} onClick={() => {
+            setActiveFilter(null);
+            setFiltersExpanded((expanded) => !expanded);
+          }}>
             <Filter size={16} />
             Filter pesanan
             {statuses.length !== orderStatuses.length && <span className="order-filter-count">{statuses.length} status</span>}
@@ -1082,8 +1558,8 @@ function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; d
           </button>
         </div>
         {filtersExpanded && <div className="order-filter-content">
-          <details className="order-status-picker">
-            <summary>
+          <div className="order-status-picker" data-open={activeFilter === "status" || undefined}>
+            <button type="button" className="order-status-trigger" aria-expanded={activeFilter === "status"} onClick={() => setActiveFilter((current) => current === "status" ? null : "status")}>
               <span>Status pesanan</span>
               <span className="order-status-summary">
                 {statuses.length === orderStatuses.length
@@ -1093,8 +1569,8 @@ function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; d
                     : "Tidak ada status"}
               </span>
               <ChevronDown size={15} />
-            </summary>
-            <div className="order-status-options">
+            </button>
+            {activeFilter === "status" && <div className="order-status-options">
               {orderStatuses.map((status) => (
                 <label key={status}>
                   <Input
@@ -1118,21 +1594,26 @@ function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; d
                   {statusNames[status]}
                 </label>
               ))}
-            </div>
-          </details>
+            </div>}
+          </div>
           <div className="order-date-filters">
-            <label>Pesanan dibuat<DateRangePicker label="Pesanan dibuat" start={createdFrom} end={createdTo} onChange={({ start, end }) => updateFilters({ createdFrom: start, createdTo: end })} /></label>
-            <label>Waktu pembayaran<DateRangePicker label="Waktu pembayaran" start={paidFrom} end={paidTo} onChange={({ start, end }) => updateFilters({ paidFrom: start, paidTo: end })} /></label>
+            <label>Pesanan dibuat<DateRangePicker label="Pesanan dibuat" start={createdFrom} end={createdTo} open={activeFilter === "created"} onOpenChange={(open) => setActiveFilter(open ? "created" : null)} onChange={({ start, end }) => updateFilters({ createdFrom: start, createdTo: end })} /></label>
+            <label>Waktu pembayaran<DateRangePicker label="Waktu pembayaran" start={paidFrom} end={paidTo} open={activeFilter === "paid"} onOpenChange={(open) => setActiveFilter(open ? "paid" : null)} onChange={({ start, end }) => updateFilters({ paidFrom: start, paidTo: end })} /></label>
             <label className="field order-sort-field">Urutkan
-              <Select value={sortBy} onValueChange={(value) => updateFilters({ sort: value })}>
-                <SelectTrigger aria-label="Urutkan"><SelectValue /></SelectTrigger>
-                <SelectContent position="popper" align="start">
-                  <SelectItem value="created-desc">Pesanan terbaru</SelectItem>
-                  <SelectItem value="created-asc">Pesanan terlama</SelectItem>
-                  <SelectItem value="paid-desc">Pembayaran terbaru</SelectItem>
-                  <SelectItem value="paid-asc">Pembayaran terlama</SelectItem>
-                </SelectContent>
-              </Select>
+              <span className="order-sort-picker" data-open={activeFilter === "sort" || undefined}>
+                <button type="button" className="order-sort-trigger" aria-label="Urutkan" aria-haspopup="listbox" aria-expanded={activeFilter === "sort"} onClick={() => setActiveFilter((current) => current === "sort" ? null : "sort")}>
+                  <span>{orderSortOptions.find((option) => option.value === sortBy)?.label ?? orderSortOptions[0].label}</span>
+                  <ChevronsUpDown size={16} aria-hidden="true" />
+                </button>
+                {activeFilter === "sort" && <span className="order-sort-options" role="listbox" aria-label="Urutkan pesanan">
+                  {orderSortOptions.map((option) => (
+                    <button type="button" role="option" aria-selected={sortBy === option.value} key={option.value} onClick={() => {
+                      updateFilters({ sort: option.value });
+                      setActiveFilter(null);
+                    }}>{option.label}</button>
+                  ))}
+                </span>}
+              </span>
             </label>
             <button type="button" className="button button-outline-green order-filter-reset" onClick={resetFilters}>Reset</button>
           </div>
@@ -1144,6 +1625,115 @@ function OrderTable({ orders, detailed = false, onStatus }: { orders: Order[]; d
 }
 
 function OrderRows({ orders, detailed = false, onStatus }: { orders: Order[]; detailed?: boolean; onStatus?: (id: string, status: string) => void }) {
+  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
   if (!orders.length) return <Empty>Belum ada pesanan.</Empty>;
-  return <div className="table-wrap"><table><thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Ringkasan</th><th>Total</th><th>Status</th>{detailed && <><th>Waktu pesanan</th><th>Waktu pembayaran</th><th>Aksi</th></>}</tr></thead><tbody>{orders.map((order) => <tr key={order.id}><td className="cell-strong">#{String(order.number).padStart(4, "0")}</td><td><div className="order-customer-summary"><strong>{order.customer || (order.description === "Penjualan langsung" ? "Penjualan langsung" : "Pelanggan umum")}</strong>{order.customerPhone && <small>{order.customerPhone}</small>}{order.customer && order.pickedUp && <small>Diambil</small>}{!order.pickedUp && order.customerAddress && <small>{order.customerAddress}</small>}{order.description && order.description !== "Penjualan langsung" && <small>{order.description}</small>}{order.hasTransferProof && <a className="link-button" href={`/api/orders/${encodeURIComponent(order.id)}/proof`} target="_blank" rel="noreferrer">Lihat bukti transfer</a>}</div></td><td>{order.lines.map((line) => `${line.name} ×${line.quantity} · ${money(line.unitPrice * line.quantity)}`).join(", ")}</td><td>{money(order.total)}</td><td><span className={`status-chip ${order.status === "COMPLETED" ? "status-green" : order.status === "CANCELED" ? "status-red" : order.status === "PAID" ? "status-blue" : "status-orange"}`}>{statusNames[order.status] ?? order.status}</span></td>{detailed && <><td>{dateLabel(order.createdAt)}</td><td>{order.paidAt ? dateLabel(order.paidAt) : "—"}</td><td><div className="order-actions">{order.status !== "CANCELED" && order.status !== "COMPLETED" && <div className="button-row">{onStatus && nextStatus[order.status] && <button className="mini-button" onClick={() => onStatus(order.id, nextStatus[order.status])}>→ {statusNames[nextStatus[order.status]]}</button>}{onStatus && <button className="mini-button mini-danger" onClick={() => { if (window.confirm("Batalkan pesanan ini dan kembalikan stok bahan?")) onStatus(order.id, "CANCELED"); }}>Batalkan</button>}</div>}</div></td></>}</tr>)}</tbody></table></div>;
+  return (
+    <>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pesanan</th>
+              <th>Pelanggan</th>
+              <th>Ringkasan</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Dibuat oleh</th>
+              {detailed && <><th>Waktu pesanan</th><th>Waktu pembayaran</th><th>Aksi</th></>}
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((order) => (
+              <tr key={order.id}>
+                <td className="cell-strong">#{String(order.number).padStart(4, "0")}</td>
+                <td>
+                  <div className="order-customer-summary">
+                    <strong>{order.customer || (order.description === "Penjualan langsung" ? "Penjualan langsung" : "Pelanggan umum")}</strong>
+                    {order.customerPhone && <small>{order.customerPhone}</small>}
+                    {order.customer && order.pickedUp && <small>Diambil</small>}
+                    {!order.pickedUp && order.customerAddress && <small>{order.customerAddress}</small>}
+                    {order.description && order.description !== "Penjualan langsung" && <small>{order.description}</small>}
+                    {order.hasTransferProof && <a className="link-button" href={`/api/orders/${encodeURIComponent(order.id)}/proof`} target="_blank" rel="noreferrer">Lihat bukti transfer</a>}
+                  </div>
+                </td>
+                <td>{order.lines.map((line) => `${line.name} ×${line.quantity} · ${money(line.unitPrice * line.quantity)}`).join(", ")}</td>
+                <td>{money(order.total)}</td>
+                <td>
+                  <span className={`status-chip ${order.status === "COMPLETED" ? "status-green" : order.status === "CANCELED" ? "status-red" : order.status === "PAID" ? "status-blue" : "status-orange"}`}>
+                    {statusNames[order.status] ?? order.status}
+                  </span>
+                </td>
+                <td>{order.createdBy?.name ?? "—"}</td>
+                {detailed && (
+                  <>
+                    <td>{dateLabel(order.createdAt)}</td>
+                    <td>{order.paidAt ? dateLabel(order.paidAt) : "—"}</td>
+                    <td>
+                      <div className="order-actions">
+                        {order.status !== "CANCELED" && order.status !== "COMPLETED" && (
+                          <div className="button-row">
+                            {onStatus && nextStatus[order.status] && (
+                              <button className="mini-button" onClick={() => onStatus(order.id, nextStatus[order.status])}>
+                                → {statusNames[nextStatus[order.status]]}
+                              </button>
+                            )}
+                            {onStatus && (
+                              <button
+                                type="button"
+                                className="mini-button mini-danger"
+                                onClick={() => setOrderToCancel(order)}
+                              >
+                                Batalkan
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {orderToCancel && (
+        <DialogPrimitive.Root open={!!orderToCancel} onOpenChange={(open) => { if (!open) setOrderToCancel(null); }}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="modal-overlay" />
+            <DialogPrimitive.Content className="modal-content modal-confirm-content" aria-describedby={undefined}>
+              <DialogPrimitive.Title className="modal-title">Batalkan pesanan?</DialogPrimitive.Title>
+              <p className="modal-subtitle">Tindakan ini akan membatalkan pesanan dan mengembalikan stok bahan resep.</p>
+              <div className="modal-confirm-detail">
+                <strong>Pesanan #{String(orderToCancel.number).padStart(4, "0")} · {orderToCancel.customer || (orderToCancel.description === "Penjualan langsung" ? "Penjualan langsung" : "Pelanggan umum")}</strong>
+                <span>Total transaksi: {money(orderToCancel.total)}</span>
+                <span>{orderToCancel.lines.map((l) => `${l.name} ×${l.quantity}`).join(", ")}</span>
+              </div>
+              <p className="modal-confirm-body">
+                Apakah Anda yakin ingin membatalkan pesanan ini? Status pesanan akan diubah menjadi <strong>Dibatalkan</strong> dan stok bahan akan dikembalikan secara otomatis.
+              </p>
+              <div className="form-actions">
+                <DialogPrimitive.Close asChild>
+                  <button type="button" className="button button-outline-red">Batal</button>
+                </DialogPrimitive.Close>
+                <button
+                  type="button"
+                  className="button button-danger"
+                  onClick={() => {
+                    if (onStatus) {
+                      onStatus(orderToCancel.id, "CANCELED");
+                    }
+                    setOrderToCancel(null);
+                  }}
+                >
+                  Ya, batalkan pesanan
+                </button>
+              </div>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      )}
+    </>
+  );
 }

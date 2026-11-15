@@ -109,7 +109,7 @@ export function IngredientCombobox({
                 <CommandItem
                   value={`empty ${emptyLabel}`}
                   onSelect={() => chooseIngredient("")}
-                  className="category-option"
+                  className={cn("category-option", !value && "category-option-checked")}
                 >
                   {emptyLabel}
                   <Check
@@ -126,7 +126,7 @@ export function IngredientCombobox({
                   key={ingredient.id}
                   value={`${ingredient.name} ${ingredient.unit}`}
                   onSelect={() => chooseIngredient(ingredient.id)}
-                  className="category-option"
+                  className={cn("category-option", value === ingredient.id && "category-option-checked")}
                 >
                   {ingredient.name} ({ingredient.unit})
                   <Check

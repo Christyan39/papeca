@@ -145,6 +145,7 @@ export function PurchaseLineFields({
           <label className="field">
             Satuan stok
             <UnitSelect
+              name="stockUnit"
               value={stockUnit}
               onValueChange={(value) => {
                 setStockUnit(value);

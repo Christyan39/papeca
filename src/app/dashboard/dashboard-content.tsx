@@ -27,7 +27,7 @@ export async function DashboardContent({
   const tenantId = session.user.tenantId;
   const member = await db.user.findFirst({
     where: { id: session.user.id, tenantId, active: true },
-    select: { name: true, role: true, tenant: { select: { name: true } } },
+    select: { name: true, role: true, tenant: { select: { name: true, createdAt: true } } },
   });
   if (!member) redirect("/login");
   const canManage = member.role !== "CASHIER";
@@ -35,7 +35,7 @@ export async function DashboardContent({
       (!canManage && initialTab.startsWith("stock-")) ||
       (!canManage && initialTab.startsWith("purchase-")) ||
       (initialTab === "books" && !canManage) ||
-      (initialTab === "users" && member.role !== "OWNER")) {
+      (initialTab === "users" && member.role === "CASHIER")) {
     redirect("/dashboard");
   }
   const month = new Intl.DateTimeFormat("en", {
@@ -150,9 +150,19 @@ export async function DashboardContent({
     expenses,
   ] = await Promise.all([
       needsIngredients
-        ? db.ingredient.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
+        ? db.ingredient.findMany({
+            where: { tenantId },
+            orderBy: { name: "asc" },
+            include: { createdBy: { select: { id: true, name: true } } },
+          })
         : isStockList
-          ? db.ingredient.findMany({ where: ingredientWhere, orderBy: { name: "asc" }, skip, take: pageSize })
+          ? db.ingredient.findMany({
+              where: ingredientWhere,
+              orderBy: { name: "asc" },
+              skip,
+              take: pageSize,
+              include: { createdBy: { select: { id: true, name: true } } },
+            })
           : Promise.resolve([]),
       needsMenus
         ? db.menuItem.findMany({
@@ -163,6 +173,7 @@ export async function DashboardContent({
             where: { tenantId },
             include: { ingredient: { select: { id: true, name: true, unit: true } } },
           },
+          createdBy: { select: { id: true, name: true } },
         },
       })
         : isMenuList
@@ -176,6 +187,7 @@ export async function DashboardContent({
                 where: { tenantId },
                 include: { ingredient: { select: { id: true, name: true, unit: true } } },
               },
+              createdBy: { select: { id: true, name: true } },
             },
           })
           : Promise.resolve([]),
@@ -198,6 +210,9 @@ export async function DashboardContent({
           pickedUp: true,
           total: true,
           createdAt: true,
+          createdBy: {
+            select: { id: true, name: true },
+          },
           lines: {
             select: {
               id: true,
@@ -216,7 +231,10 @@ export async function DashboardContent({
             orderBy: { createdAt: "desc" },
             skip: isPurchaseList ? skip : 0,
             take: isPurchaseList ? pageSize : 15,
-            include: { lines: true },
+            include: {
+              lines: true,
+              createdBy: { select: { id: true, name: true } },
+            },
           })
         : Promise.resolve([]),
       isDashboard || isBooksList
@@ -225,15 +243,25 @@ export async function DashboardContent({
             orderBy: { createdAt: "desc" },
             skip: isBooksList ? skip : 0,
             take: isBooksList ? pageSize : 100,
+            include: {
+              createdBy: { select: { id: true, name: true } },
+            },
           })
         : Promise.resolve([]),
-      isUsersList && member.role === "OWNER"
+      isUsersList && canManage
         ? db.user.findMany({
             where: userWhere,
             orderBy: [{ role: "asc" }, { name: "asc" }],
             skip,
             take: pageSize,
-            select: { id: true, name: true, email: true, role: true, active: true },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              active: true,
+              createdBy: { select: { id: true, name: true } },
+            },
           })
         : Promise.resolve([]),
       isMenuList ? db.menuItem.count({ where: menuWhere })
@@ -241,7 +269,7 @@ export async function DashboardContent({
           : isOrderList ? db.order.count({ where: orderWhere })
             : isPurchaseList ? db.purchase.count({ where: purchaseWhere })
               : isBooksList ? db.ledgerEntry.count({ where: ledgerWhere })
-                : isUsersList ? db.user.count({ where: userWhere })
+                : isUsersList && canManage ? db.user.count({ where: userWhere })
                   : Promise.resolve(0),
       isDashboard ? db.order.count({ where: { tenantId, status: { notIn: ["COMPLETED", "CANCELED"] } } }) : Promise.resolve(0),
       isDashboard || isBooksList ? db.ledgerEntry.aggregate({
@@ -278,6 +306,7 @@ export async function DashboardContent({
   return (
     <Dashboard
       tenantName={member.tenant.name}
+      tenantCreatedAt={member.tenant.createdAt}
       userName={member.name}
       role={member.role}
       initialTab={initialTab}

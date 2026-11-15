@@ -65,9 +65,11 @@ export function OrderLineFields({
           required
         />
       </label>
-      <div className="order-item-total" aria-live="polite">
+      <div className="field order-item-total-field" aria-live="polite">
         <span>Total item</span>
-        <strong>{money(total)}</strong>
+        <div className="order-item-total">
+          <strong>{money(total)}</strong>
+        </div>
       </div>
     </>
   );

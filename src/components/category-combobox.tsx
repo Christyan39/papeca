@@ -22,11 +22,21 @@ export function CategoryCombobox({
   value,
   onValueChange,
   invalid = false,
+  name = "category",
+  placeholder = "Pilih kategori",
+  searchPlaceholder = "Cari kategori...",
+  createLabel = "Create",
+  emptyMessage = "Belum ada kategori.",
 }: {
   categories: string[];
   value: string;
   onValueChange: (value: string) => void;
   invalid?: boolean;
+  name?: string;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  createLabel?: string;
+  emptyMessage?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -46,7 +56,7 @@ export function CategoryCombobox({
 
   return (
     <div className="category-combobox">
-      <input type="hidden" name="category" value={value} />
+      <input type="hidden" name={name} value={value} />
       <Popover
         open={open}
         onOpenChange={(nextOpen) => {
@@ -65,7 +75,7 @@ export function CategoryCombobox({
             className="category-trigger"
           >
             <span className={cn("category-trigger-value", !value && "muted")}>
-              {value || "Pilih kategori"}
+              {value || placeholder}
             </span>
             <ChevronsUpDown aria-hidden="true" />
           </Button>
@@ -78,7 +88,7 @@ export function CategoryCombobox({
           <Command shouldFilter={false}>
             <CommandInput
               autoFocus
-              placeholder="Cari kategori..."
+              placeholder={searchPlaceholder}
               value={query}
               onValueChange={setQuery}
               className="category-search"
@@ -89,7 +99,7 @@ export function CategoryCombobox({
                   key={category}
                   value={category}
                   onSelect={() => chooseCategory(category)}
-                  className="category-option"
+                  className={cn("category-option", value === category && "category-option-checked")}
                 >
                   {category}
                   <Check
@@ -107,11 +117,11 @@ export function CategoryCombobox({
                   onSelect={() => chooseCategory(query.trim())}
                   className="category-option category-create-option"
                 >
-                  Create &quot;{query.trim()}&quot;
+                  {createLabel} &quot;{query.trim()}&quot;
                 </CommandItem>
               )}
               {filteredCategories.length === 0 && !query.trim() && (
-                <CommandEmpty>Belum ada kategori.</CommandEmpty>
+                <CommandEmpty>{emptyMessage}</CommandEmpty>
               )}
             </CommandList>
           </Command>

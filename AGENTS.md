@@ -22,8 +22,10 @@ Tujuan produk adalah membantu pemilik dan staf menjalankan transaksi harian
 dengan cepat, menjaga stok tetap akurat, dan memahami pemasukan serta
 pengeluaran tanpa perlu memindahkan data antar sistem.
 
-- Setiap usaha adalah tenant terpisah. Pemilik dapat mengelola usaha dan
-  pengguna; manager mengelola operasional; cashier berfokus pada penjualan.
+- Setiap usaha adalah tenant terpisah. Pemilik (Owner) dapat mengelola usaha,
+  lisensi, dan pengguna; manager mengelola seluruh operasional (dapat mengakses
+  semua menu kecuali menambah pengguna); cashier berfokus pada ringkasan dan
+  penjualan.
 - Pesanan biasa mendukung data pelanggan dan pengiriman/pengambilan.
 - Penjualan langsung adalah alur kasir yang ringkas: pilih menu, jumlah, dan
   selesaikan transaksi tanpa meminta nama atau nomor telepon pembeli.
@@ -57,22 +59,83 @@ mengganti arah desain secara sepihak.
 - Di setiap halaman daftar, tombol tambah berada di kanan atas. Filter dan
   pencarian tetap mudah ditemukan; aksi utama form berada di kanan bawah:
   submit dan batalkan.
+- Aksi yang mengosongkan atau menghapus pilihan memakai tombol berlatar putih
+  dengan outline dan teks merah; aksi utama tetap memakai hijau.
 - Daftar menggunakan pencarian minimal berdasarkan nama, filter, pagination,
   dan pemuatan data sisi server. Pertahankan query string saat mengubah filter
   atau halaman agar state tidak hilang.
+- Filter daftar pesanan secara default hanya menampilkan status `RECEIVED`,
+  `PAID`, dan `PREPARING`. Penjualan langsung berstatus selesai tampil jika
+  status `COMPLETED` dipilih atau semua status ditampilkan.
+- **Konfirmasi Pembatalan Pesanan:** Aksi pembatalan pesanan pada daftar
+  pesanan (`OrderRows`) menggunakan **modal dialog interaktif**
+  (`DialogPrimitive` dari `radix-ui`), menggantikan browser alert/confirm
+  native (`window.confirm`). Modal menampilkan rincian nomor pesanan, nama
+  pelanggan, item pesanan, serta total nominal transaksi dengan opsi tombol Batal
+  (`button button-outline-red`) dan tombol konfirmasi "Ya, batalkan pesanan"
+  (`button button-danger`).
 - Form edit harus menampilkan data awal yang benar setelah dibuka dari daftar
   maupun setelah refresh.
-- Dropdown pilihan tunggal mengikuti tampilan kontrol aplikasi yang seragam.
-  Filter hanya boleh memilih opsi yang tersedia; jangan menampilkan opsi untuk
-  membuat nilai baru pada filter.
+- Nilai di dalam kontrol form pada semua halaman (input teks/angka, select,
+  textarea, dan combobox) memakai bobot font normal. Label field dan tombol aksi
+  tetap mengikuti hierarki tipografi yang telah ditetapkan.
+- Dropdown pilihan tunggal (seperti field Peran, Satuan, Urutkan) mengikuti
+  tampilan kontrol aplikasi yang seragam sesuai gambar referensi: Trigger
+  berketinggian 44px dengan sudut membulat 11px, ikon chevrons di kanan, serta
+  ring sorotan hijau lembut (`border-color: #80ae95; box-shadow: 0 0 0 3px #237b5518`)
+  saat dalam keadaan terbuka (open/focus). Panel opsi berpermukaan putih selebar
+  field trigger (`w-[var(--radix-select-trigger-width)]`), sudut membulat 18px,
+  padding 8px, dan bayangan halus `0 12px 30px #203b291c`. Opsi memiliki tinggi
+  52px, radius 12px, padding horizontal 16px, bersih tanpa icon checklist, serta
+  berlatar hijau lembut (`#e8f3eb`) dengan teks hijau (`#1d5738`) saat aktif atau
+  disorot hover. Filter hanya boleh memilih opsi yang tersedia; jangan menampilkan
+  opsi untuk membuat nilai baru pada filter.
 - Opsi membuat kategori/bahan baru hanya muncul pada combobox form yang memang
   dimaksudkan mendukung pembuatan opsi tersebut.
+- Pada form tambah bahan, nama bahan memakai combobox pencarian "pilih atau
+  buat": memilih bahan yang sudah ada membuka data tersebut untuk diperbarui
+  (tanpa membuat duplikat), sedangkan nama baru membuat bahan baru. Form edit
+  bahan tetap menampilkan nama sebagai input biasa.
+- Form tambah persediaan bahan (`/dashboard/stock/create`) mendukung penginputan
+  dan penyimpanan banyak bahan sekaligus (multiple items) dalam satu transaksi
+  atomik, dilengkapi tombol tambah baris dan hapus baris. Tombol "Batal" pada form
+  bahan (tambah maupun edit) memakai tombol latar putih dengan outline merah
+  (`button-outline-red`). Validasi mendeteksi nama duplikat sebelum submit dan di
+  server action `saveIngredientAction`.
+- **Semua tombol Batal/reset di seluruh form dashboard** menggunakan
+  `className="button button-outline-red"` (bg putih, outline merah). Ini berlaku
+  untuk form pesanan, menu, bahan (tambah & edit), dan pembelian. Jangan
+  menggunakan `button-quiet` untuk tombol batal/reset.
+- **Bug fix (2026-11-16):** Form "Ubah bahan" error "Invalid input: expected
+  string, received null" diperbaiki dengan memprioritaskan state `ingredientUnit`
+  (React state yang terjaga) di atas `form.get("unit")` dari FormData, karena
+  `UnitSelect` adalah komponen Radix (bukan `<select>` native). Pola:
+  `unit: ingredientUnit || String(form.get("unit") ?? "")`.
+- Halaman manajemen pengguna (`/dashboard/users`) menampilkan kartu status tenant
+  (Nama usaha, status akun aktif, tanggal terdaftar, dan masa berlaku) beserta
+  peringatan status lisensi Lifetime (selamanya tanpa batas waktu). Form tambah
+  pengguna ditampilkan dalam **modal dialog** (bukan inline panel) yang dibuka
+  dengan tombol "+ Tambah pengguna" di panel "Tim bisnis". Modal menggunakan
+  `DialogPrimitive` dari `radix-ui` dengan CSS kustom (`.modal-overlay`,
+  `.modal-content`, `.modal-title`, `.modal-subtitle`) agar konsisten dengan
+  sistem styling proyek. Tombol Batal di modal menutup dialog via
+  `DialogPrimitive.Close`. Modal HANYA muncul untuk peran Owner. Manager dapat
+  mengakses halaman ini untuk melihat status bisnis dan tim, tetapi tidak dapat
+  menambah pengguna atau mengubah status aktif akun. Kasir hanya memiliki akses
+  ke menu Ringkasan dan Penjualan.
 - Halaman penjualan langsung menampilkan kategori sebagai tab; `All` berada di
   paling kiri dan menjadi default, kategori lainnya diurutkan alfabetis.
   Produk ditampilkan sebagai tile dengan gambar bila tersedia. Gambar menu
   menggunakan URL HTTP/HTTPS opsional, bukan upload file.
 - Filter periode pembukuan harus memperbarui jurnal dan seluruh kartu ringkasan,
   bukan hanya tabel. Label metrik menyebut periode aktif.
+- **Desain Kartu Ringkasan Metrik:** Kartu metrik ringkasan (4 kotak pada dashboard
+  dan 3 kotak pada pembukuan) menggunakan struktur modern: header atas memuat ikon
+  kecil dan label metrik di sisi kiri serta tombol aksi opsi `···` di sisi kanan;
+  bagian isi memuat nilai angka utama yang besar dan tegas di sisi kiri serta badge
+  tren persentase fix di sisi kanan kartu (`justify-content: space-between`, `margin-left: auto`, `flex-shrink: 0`,
+  hijau dengan panah `↗` untuk pertumbuhan positif atau merah dengan panah `↘` untuk penurunan,
+  disejajarkan tepat di tengah vertikal `align-items: center` agar proporsional); bagian bawah memuat keterangan detail yang halus.
 - Date-range picker menampilkan dua kalender berdampingan dengan rentang yang
   terlihat jelas. Setelah tanggal pertama dipilih, tunggu tanggal kedua sebelum
   menerapkan filter/navigasi. Tanggal sama dua kali berarti rentang satu hari.
@@ -131,12 +194,22 @@ mengganti arah desain secara sepihak.
 - Jangan menampilkan, menulis, atau menyimpan secret. Jangan menjalankan
   `npm run db:push` sebelum memastikan `DATABASE_URL` mengarah ke database lokal
   yang dimaksud; perintah itu mengubah skema database.
+- Setiap entitas data yang diinsert (pesanan, menu, bahan, pembelian, pergerakan
+  stok, jurnal pembukuan, dan akun pengguna) wajib mencatat relasi `createdById`
+  dari ID aktor sesi autentikasi. Seluruh tabel daftar (pesanan, menu, bahan,
+  pembelian, jurnal, dan pengguna) menampilkan kolom "Dibuat oleh".
 
 ## Cara kerja perubahan
 
 - Sebelum mengubah kode Next.js, baca dokumentasi versi terpasang di
   `node_modules/next/dist/docs/` sesuai topik; versi proyek dapat berbeda dari
   pola Next.js lama.
+- Selalu perbarui `AGENTS.md` pada setiap interaksi/prompt jika ada keputusan,
+  perbaikan bug, konvensi baru, atau perubahan perilaku sistem agar konteks agen
+  selalu sinkron.
+- Komponen input/select khusus (seperti `UnitSelect`) yang berada di dalam form
+  wajib menyertakan atribut `name` agar nilai terkirim dengan benar ke `FormData`
+  dan tidak memicu error validasi null pada server action.
 - Sebelum mengedit, periksa `git status` dan baca seluruh file terkait. Repo
   dapat memiliki perubahan yang belum di-commit; jangan membuang, menimpa, atau
   mengasumsikan perubahan tersebut milik sesi saat ini.

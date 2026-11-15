@@ -36,11 +36,21 @@ model User {
   passwordHash String   @map("password_hash") @db.VarChar(255)
   role         UserRole @default(CASHIER)
   active       Boolean  @default(true)
+  createdById  String?  @map("created_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant               Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy            User?           @relation("UserCreatedUsers", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers         User[]          @relation("UserCreatedUsers")
+  createdIngredients   Ingredient[]    @relation("UserCreatedIngredients")
+  createdMenuItems     MenuItem[]      @relation("UserCreatedMenuItems")
+  createdPurchases     Purchase[]      @relation("UserCreatedPurchases")
+  createdOrders        Order[]         @relation("UserCreatedOrders")
+  createdMovements     StockMovement[] @relation("UserCreatedStockMovements")
+  createdLedgerEntries LedgerEntry[]   @relation("UserCreatedLedgerEntries")
 
   @@index([tenantId])
+  @@index([createdById])
   @@map("users")
 }
 
@@ -51,16 +61,18 @@ enum UserRole {
 }
 
 model Ingredient {
-  id        String   @id @default(cuid())
-  tenantId  String   @map("tenant_id")
-  name      String   @db.VarChar(120)
-  unit      String   @db.VarChar(30)
-  stock     Float    @default(0)
-  minStock  Float    @default(0) @map("min_stock")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  name        String   @db.VarChar(120)
+  unit        String   @db.VarChar(30)
+  stock       Float    @default(0)
+  minStock    Float    @default(0) @map("min_stock")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy        User?             @relation("UserCreatedIngredients", fields: [createdById], references: [id], onDelete: SetNull)
   recipes          RecipeItem[]
   purchaseLines    PurchaseLine[]
   movements        StockMovement[]
@@ -68,25 +80,29 @@ model Ingredient {
 
   @@unique([tenantId, name])
   @@index([tenantId, stock])
+  @@index([createdById])
   @@map("ingredients")
 }
 
 model MenuItem {
-  id        String   @id @default(cuid())
-  tenantId  String   @map("tenant_id")
-  name      String   @db.VarChar(120)
-  category  String   @db.VarChar(80)
-  price     Int
-  imageUrl  String?  @map("image_url") @db.VarChar(2048)
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  name        String   @db.VarChar(120)
+  category    String   @db.VarChar(80)
+  price       Int
+  imageUrl    String?  @map("image_url") @db.VarChar(2048)
+  active      Boolean  @default(true)
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  recipe RecipeItem[]
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?        @relation("UserCreatedMenuItems", fields: [createdById], references: [id], onDelete: SetNull)
+  recipe    RecipeItem[]
 
   @@unique([tenantId, name])
   @@index([tenantId, active])
+  @@index([createdById])
   @@map("menu_items")
 }
 
@@ -107,17 +123,20 @@ model RecipeItem {
 }
 
 model Purchase {
-  id        String   @id @default(cuid())
-  tenantId  String   @map("tenant_id")
-  supplier  String?  @db.VarChar(160)
-  note      String?  @db.VarChar(500)
-  total     Int
-  createdAt DateTime @default(now()) @map("created_at")
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  supplier    String?  @db.VarChar(160)
+  note        String?  @db.VarChar(500)
+  total       Int
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lines  PurchaseLine[]
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?          @relation("UserCreatedPurchases", fields: [createdById], references: [id], onDelete: SetNull)
+  lines     PurchaseLine[]
 
   @@index([tenantId, createdAt])
+  @@index([createdById])
   @@map("purchases")
 }
 
@@ -153,15 +172,18 @@ model Order {
   pickedUp        Boolean     @default(false) @map("picked_up")
   total           Int
   stockDeducted   Boolean     @default(true) @map("stock_deducted")
+  createdById     String?     @map("created_by_id")
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
   tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy   User?             @relation("UserCreatedOrders", fields: [createdById], references: [id], onDelete: SetNull)
   lines       OrderLine[]
   ingredients OrderIngredient[]
 
   @@unique([tenantId, number])
   @@index([tenantId, status, createdAt])
+  @@index([createdById])
   @@map("orders")
 }
 
@@ -212,13 +234,16 @@ model StockMovement {
   quantity     Float
   reason       String   @db.VarChar(40)
   referenceId  String?  @map("reference_id") @db.VarChar(191)
+  createdById  String?  @map("created_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
   tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  createdBy  User?      @relation("UserCreatedStockMovements", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([tenantId, createdAt])
   @@index([ingredientId, createdAt])
+  @@index([createdById])
   @@map("stock_movements")
 }
 
@@ -229,11 +254,14 @@ model LedgerEntry {
   description String   @db.VarChar(200)
   amount      Int
   referenceId String?  @map("reference_id") @db.VarChar(191)
+  createdById String?  @map("created_by_id")
   createdAt   DateTime @default(now()) @map("created_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("UserCreatedLedgerEntries", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([tenantId, createdAt])
   @@index([tenantId, kind])
+  @@index([createdById])
   @@map("ledger_entries")
 }
