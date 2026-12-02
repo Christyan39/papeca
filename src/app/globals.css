@@ -83,6 +83,9 @@ input[type="file"]::file-selector-button { font-weight: 400; }
 .form-success { color: #276f49; background: #eff8f0; border: 1px solid #dceedd; padding: 10px 12px; border-radius: 8px; margin: 0; font-size: 12px; line-height: 1.5; }
 
 .app-shell { min-height: 100vh; }
+.dashboard-load-state { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--muted-foreground); }
+.dashboard-load-error { max-width: 420px; text-align: center; }
+.dashboard-load-error p { margin: 0 0 16px; }
 .sidebar { width: 252px; height: 100vh; position: fixed; z-index: 20; left: 0; top: 0; display: flex; flex-direction: column; overflow: hidden; background: #fff; border-right: 1px solid var(--line); padding: 22px 15px 15px; box-shadow: 5px 0 24px #26382c05; }
 .sidebar-brand { display: flex; align-items: center; gap: 11px; padding: 0 5px 22px; }
 .brand-small { width: 38px; height: 38px; margin: 0; border-radius: 12px; font-size: 21px; }

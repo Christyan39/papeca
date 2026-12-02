@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -166,7 +166,7 @@ model Order {
   customerAddress String?     @map("customer_address") @db.VarChar(500)
   customerPhone   String?     @map("customer_phone") @db.VarChar(30)
   description     String?     @db.VarChar(500)
-  transferProof   String?     @map("transfer_proof") @db.MediumText
+  transferProof   String?     @map("transfer_proof") @db.Text
   status          OrderStatus @default(RECEIVED)
   paidAt          DateTime?   @map("paid_at")
   pickedUp        Boolean     @default(false) @map("picked_up")

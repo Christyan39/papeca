@@ -179,6 +179,8 @@ mengganti arah desain secara sepihak.
   pengiriman atau data pelanggan.
 - Date/filter state yang berasal dari URL perlu validasi dan tetap sinkron
   dengan tampilan setelah navigasi/refresh.
+- Konten dashboard dirender di sisi client dan memuat data melalui Server
+  Action yang memvalidasi sesi, role, dan tenant; akses database tetap di server.
 
 ## Keamanan dan data
 
