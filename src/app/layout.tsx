@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "Papeca — Kasir & operasional usaha",
-  description: "Kelola menu, stok bahan, pesanan, pembelian, dan pembukuan dalam satu tempat.",
+  title: "Papeca POS — Kasir & operasional usaha",
+  description: "Papeca POS membantu usaha mengelola menu, stok bahan, penjualan, pembelian, dan pembukuan.",
   icons: {
     icon: "/papeca-hood.svg",
   },

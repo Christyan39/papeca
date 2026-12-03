@@ -1,6 +1,6 @@
-# Papeca
+# Papeca POS
 
-Papeca is a multi-tenant point-of-sale and bookkeeping app for food businesses.
+Papeca POS is a multi-tenant point-of-sale and bookkeeping app for food businesses.
 Each tenant owns its users, menu, ingredients, purchases, orders, stock movements,
 and accounting entries. Server actions derive the tenant from the authenticated
 session and scope every business-data query to that tenant.

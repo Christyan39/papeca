@@ -8,15 +8,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Panduan Proyek Papeca
+# Panduan Proyek Papeca POS
 
-Panduan ini berlaku untuk seluruh repository Papeca. Gunakan sebagai konteks
+Panduan ini berlaku untuk seluruh repository Papeca POS. Gunakan sebagai konteks
 produk, arsitektur, dan preferensi UX sebelum mengubah fitur. Baca juga
 `README.md` untuk ringkasan aplikasi dan setup lokal.
 
 ## Tujuan bisnis dan produk
 
-Papeca adalah aplikasi operasional untuk usaha makanan yang menyatukan POS,
+Papeca POS adalah aplikasi operasional untuk usaha makanan yang menyatukan POS,
 pesanan, menu/resep, persediaan, pembelian, dan pembukuan dalam satu alur.
 Tujuan produk adalah membantu pemilik dan staf menjalankan transaksi harian
 dengan cepat, menjaga stok tetap akurat, dan memahami pemasukan serta

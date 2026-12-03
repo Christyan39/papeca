@@ -838,7 +838,7 @@ export function Dashboard({
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
           <Image className="brand-mark brand-small" src="/papeca-hood.svg" alt="" width={38} height={38} aria-hidden="true" />
-          <div><strong>PAPECA</strong><small>OPERASIONAL USAHA</small></div>
+          <div><strong>PAPECA POS</strong><small>KASIR & OPERASIONAL</small></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Tutup"><X size={18} /></button>
         </div>
         <div className="business-switch">
@@ -883,7 +883,7 @@ export function Dashboard({
       <main className="main-area">
         <header className="topbar">
           <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Buka menu"><LayoutDashboard size={20} /></button>
-          <div><p className="topbar-kicker">PAPECA / {pageTitle.toUpperCase()}</p><h1>{pageTitle}</h1></div>
+          <div><p className="topbar-kicker">PAPECA POS / {pageTitle.toUpperCase()}</p><h1>{pageTitle}</h1></div>
           <div className="topbar-right"><span className="date-pill">{new Intl.DateTimeFormat("id-ID", { dateStyle: "full" }).format(new Date())}</span><span className="avatar avatar-top">{userName.slice(0, 1).toUpperCase()}</span></div>
         </header>
 

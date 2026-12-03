@@ -35,7 +35,7 @@ export function LoginForm({ registered }: { registered: boolean }) {
       <label className="auth-field">Email<Input name="email" type="email" autoComplete="email" required /></label>
       <label className="auth-field">Kata sandi<Input name="password" type="password" autoComplete="current-password" required /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <Button className="button-full" disabled={busy}>{busy ? "Memeriksa..." : "Masuk ke Papeca"}</Button>
+      <Button className="button-full" disabled={busy}>{busy ? "Memeriksa..." : "Masuk ke Papeca POS"}</Button>
     </form>
   );
 }

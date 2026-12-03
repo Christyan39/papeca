@@ -32,7 +32,7 @@ export function RegisterForm() {
 
   return (
     <form className="stack-form" onSubmit={submit}>
-      <label className="auth-field">Nama bisnis<Input name="tenantName" placeholder="Contoh: Kedai Papeca" minLength={2} maxLength={160} required /></label>
+      <label className="auth-field">Nama bisnis<Input name="tenantName" placeholder="Contoh: Kedai Nusantara" minLength={2} maxLength={160} required /></label>
       <label className="auth-field">Nama owner<Input name="name" autoComplete="name" minLength={2} maxLength={120} required /></label>
       <label className="auth-field">Email login<Input name="email" type="email" autoComplete="email" required /></label>
       <label className="auth-field">Kata sandi<Input name="password" type="password" autoComplete="new-password" minLength={8} required /><small>Minimal 8 karakter.</small></label>
