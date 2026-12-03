@@ -1,53 +1,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
   <defs>
-    <!-- Gradasi sayap kiri (rich jade ke dark pine teal) -->
+    <!-- Gradasi sayap kiri (coral-orange ke deep burnt orange) -->
     <linearGradient id="grad-left" gradientUnits="userSpaceOnUse" x1="100" y1="680" x2="365" y2="315">
-      <stop offset="0%" stop-color="#10A384" />
-      <stop offset="50%" stop-color="#0A7865" />
-      <stop offset="100%" stop-color="#044A40" />
+      <stop offset="0%" stop-color="#FF914D" />
+      <stop offset="50%" stop-color="#E8631E" />
+      <stop offset="100%" stop-color="#B83F10" />
     </linearGradient>
 
-    <!-- Bayangan lipatan atas pada sayap kiri (lebih pekat) -->
+    <!-- Bayangan lipatan atas pada sayap kiri -->
     <linearGradient id="grad-left-shadow" gradientUnits="userSpaceOnUse" x1="247" y1="255" x2="217" y2="415">
-      <stop offset="0%" stop-color="#022B26" stop-opacity="0.85" />
-      <stop offset="45%" stop-color="#05473E" stop-opacity="0.42" />
-      <stop offset="100%" stop-color="#0A7865" stop-opacity="0" />
+      <stop offset="0%" stop-color="#8C2908" stop-opacity="0.78" />
+      <stop offset="45%" stop-color="#B83F10" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#E8631E" stop-opacity="0" />
     </linearGradient>
 
-    <!-- Gradasi pita atas (deep mint ke soft ice mint) -->
+    <!-- Gradasi pita atas (sunny gold ke creamy yellow) -->
     <linearGradient id="grad-top" gradientUnits="userSpaceOnUse" x1="92" y1="210" x2="922" y2="330">
-      <stop offset="0%" stop-color="#0EC997" />
-      <stop offset="36%" stop-color="#17BA8D" />
-      <stop offset="70%" stop-color="#5CE0B8" />
-      <stop offset="100%" stop-color="#C8F7E8" />
+      <stop offset="0%" stop-color="#FFCF33" />
+      <stop offset="36%" stop-color="#FFE047" />
+      <stop offset="70%" stop-color="#FFEC78" />
+      <stop offset="100%" stop-color="#FFF7B8" />
     </linearGradient>
 
     <!-- Highlight lembut di sudut lipatan kiri atas -->
     <radialGradient id="grad-top-highlight" gradientUnits="userSpaceOnUse" cx="117" cy="220" r="185">
-      <stop offset="0%" stop-color="#42F5C4" stop-opacity="0.55" />
-      <stop offset="100%" stop-color="#0EC997" stop-opacity="0" />
+      <stop offset="0%" stop-color="#FFF282" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#FFCF33" stop-opacity="0" />
     </radialGradient>
 
-    <!-- Gradasi dasar loop bawah (deep seafoam ke olive lime) -->
+    <!-- Gradasi dasar loop bawah (coral-peach ke warm amber) -->
     <linearGradient id="grad-bottom-loop" gradientUnits="userSpaceOnUse" x1="65" y1="840" x2="395" y2="795">
-      <stop offset="0%" stop-color="#16997A" />
-      <stop offset="52%" stop-color="#4FB872" />
-      <stop offset="100%" stop-color="#97D156" />
+      <stop offset="0%" stop-color="#FF7657" />
+      <stop offset="52%" stop-color="#FA8644" />
+      <stop offset="100%" stop-color="#E56F28" />
     </linearGradient>
 
     <!-- Bayangan radial lembut tepat di bawah lipatan bawah -->
     <radialGradient id="grad-loop-crease-shadow" gradientUnits="userSpaceOnUse" cx="327" cy="732" r="135">
-      <stop offset="0%" stop-color="#0B5C48" stop-opacity="0.55" />
-      <stop offset="55%" stop-color="#27805A" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#4FB872" stop-opacity="0" />
+      <stop offset="0%" stop-color="#9E340E" stop-opacity="0.50" />
+      <stop offset="55%" stop-color="#C44D1B" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#FA8644" stop-opacity="0" />
     </radialGradient>
 
-    <!-- Gradasi pita bawah depan (chartreuse lime ke deep mint) -->
+    <!-- Gradasi pita bawah depan (golden amber ke coral-orange) -->
     <linearGradient id="grad-bottom-ribbon" gradientUnits="userSpaceOnUse" x1="830" y1="580" x2="155" y2="745">
-      <stop offset="0%" stop-color="#C5E65E" />
-      <stop offset="42%" stop-color="#7FD06C" />
-      <stop offset="74%" stop-color="#35B57D" stop-opacity="0.94" />
-      <stop offset="100%" stop-color="#1A9E7D" stop-opacity="0" />
+      <stop offset="0%" stop-color="#FFB845" />
+      <stop offset="42%" stop-color="#FA8A32" />
+      <stop offset="74%" stop-color="#F2733D" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#FA7B54" stop-opacity="0" />
     </linearGradient>
 
     <!-- Clip sayap kiri -->
@@ -61,20 +61,20 @@
     </clipPath>
   </defs>
 
-  <!-- 1. Sayap Kiri Dark Teal -->
+  <!-- 1. Sayap Kiri Orange -->
   <g id="left-flap" clip-path="url(#clip-left)">
     <rect x="40" y="210" width="400" height="580" fill="url(#grad-left)" />
     <rect x="40" y="210" width="400" height="580" fill="url(#grad-left-shadow)" />
   </g>
 
-  <!-- 2. Loop & Pita Bawah (Emerald ke Chartreuse) -->
+  <!-- 2. Loop & Pita Bawah (Coral ke Golden Amber) -->
   <g id="bottom-section" clip-path="url(#clip-bottom-outer)">
     <rect x="0" y="315" width="1000" height="685" fill="url(#grad-bottom-loop)" />
     <rect x="0" y="315" width="1000" height="685" fill="url(#grad-loop-crease-shadow)" />
     <path d="M 697,320 L 956,368 L 956,460 C 897,565 792,638 637,686 C 527,720 440,728 401,728 C 322,728 247,730 177,748 C 122,762 82,782 54,804 C 177,692 427,482 697,320 Z" fill="url(#grad-bottom-ribbon)" />
   </g>
 
-  <!-- 3. Pita Atas (Deep Mint ke Ice Mint) -->
+  <!-- 3. Pita Atas (Sunny Gold ke Creamy Yellow) -->
   <g id="top-ribbon">
     <path d="M 47,258 C 47,232 56,212 78,192 L 264,38 C 310,4 362,2 427,12 L 774,68 C 887,86 956,155 956,272 L 956,388 C 956,394 954,395 948,394 C 824,372 597,331 420,302 C 257,276 134,244 88,238 C 64,235 52,242 47,258 Z" fill="url(#grad-top)" />
     <path d="M 47,258 C 47,232 56,212 78,192 L 264,38 C 310,4 362,2 427,12 L 774,68 C 887,86 956,155 956,272 L 956,388 C 956,394 954,395 948,394 C 824,372 597,331 420,302 C 257,276 134,244 88,238 C 64,235 52,242 47,258 Z" fill="url(#grad-top-highlight)" />

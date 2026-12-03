@@ -44,11 +44,12 @@ pengembangan. Perlakukan sebagai keputusan produk, bukan kesempatan untuk
 mengganti arah desain secara sepihak.
 
 - Antarmuka terasa bersih, ramah, praktis, dan profesional: dominan permukaan
-  putih/terang, latar netral lembut, hijau sebagai warna aksi/identitas, dan
-  aksen hangat seperlunya. Pertahankan palet serta token yang ada di
+  putih/terang dan latar netral lembut, dengan oranye bakar sebagai warna
+  aksi/identitas serta kuning keemasan sebagai aksen; hijau tetap dipakai untuk
+  status keberhasilan. Pertahankan palet serta token yang ada di
   `src/app/globals.css`.
-- Logo Papeca yang menjadi acuan adalah `public/papeca-hood.svg`; gunakan juga
-  sebagai favicon dan pertahankan bentuk/aspek aset asli saat ditampilkan.
+- Logo acuan saat ini adalah versi Papeca Nyam di `public/papeca-hood.svg`;
+  gunakan juga sebagai favicon dan pertahankan bentuk/aspek aset aslinya.
 - Prioritaskan keterbacaan dan hierarki yang jelas. Gunakan ruang yang cukup,
   ukuran kontrol konsisten, label yang eksplisit, dan komponen yang mudah
   dipindai; hindari dekorasi berlebihan, warna mencolok, atau kepadatan yang
@@ -62,7 +63,7 @@ mengganti arah desain secara sepihak.
   pencarian tetap mudah ditemukan; aksi utama form berada di kanan bawah:
   submit dan batalkan.
 - Aksi yang mengosongkan atau menghapus pilihan memakai tombol berlatar putih
-  dengan outline dan teks merah; aksi utama tetap memakai hijau.
+  dengan outline dan teks merah; aksi utama memakai oranye identitas.
 - Daftar menggunakan pencarian minimal berdasarkan nama, filter, pagination,
   dan pemuatan data sisi server. Pertahankan query string saat mengubah filter
   atau halaman agar state tidak hilang.
@@ -84,12 +85,12 @@ mengganti arah desain secara sepihak.
 - Dropdown pilihan tunggal (seperti field Peran, Satuan, Urutkan) mengikuti
   tampilan kontrol aplikasi yang seragam sesuai gambar referensi: Trigger
   berketinggian 44px dengan sudut membulat 11px, ikon chevrons di kanan, serta
-  ring sorotan hijau lembut (`border-color: #80ae95; box-shadow: 0 0 0 3px #237b5518`)
+  ring sorotan oranye lembut (`border-color: #d9895f; box-shadow: 0 0 0 3px #b83f1018`)
   saat dalam keadaan terbuka (open/focus). Panel opsi berpermukaan putih selebar
   field trigger (`w-[var(--radix-select-trigger-width)]`), sudut membulat 18px,
   padding 8px, dan bayangan halus `0 12px 30px #203b291c`. Opsi memiliki tinggi
   52px, radius 12px, padding horizontal 16px, bersih tanpa icon checklist, serta
-  berlatar hijau lembut (`#e8f3eb`) dengan teks hijau (`#1d5738`) saat aktif atau
+  berlatar oranye lembut (`#fff0e3`) dengan teks oranye gelap (`#8c2908`) saat aktif atau
   disorot hover. Filter hanya boleh memilih opsi yang tersedia; jangan menampilkan
   opsi untuk membuat nilai baru pada filter.
 - Opsi membuat kategori/bahan baru hanya muncul pada combobox form yang memang
