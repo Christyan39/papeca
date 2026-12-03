@@ -47,6 +47,8 @@ mengganti arah desain secara sepihak.
   putih/terang, latar netral lembut, hijau sebagai warna aksi/identitas, dan
   aksen hangat seperlunya. Pertahankan palet serta token yang ada di
   `src/app/globals.css`.
+- Logo Papeca yang menjadi acuan adalah `public/papeca-hood.svg`; gunakan juga
+  sebagai favicon dan pertahankan bentuk/aspek aset asli saat ditampilkan.
 - Prioritaskan keterbacaan dan hierarki yang jelas. Gunakan ruang yang cukup,
   ukuran kontrol konsisten, label yang eksplisit, dan komponen yang mudah
   dipindai; hindari dekorasi berlebihan, warna mencolok, atau kepadatan yang

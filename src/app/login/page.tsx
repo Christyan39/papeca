@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { LoginForm } from "@/components/login-form";
 
 export default async function LoginPage({
@@ -10,7 +11,7 @@ export default async function LoginPage({
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="brand-mark">P</div>
+        <Image className="brand-mark" src="/papeca-hood.svg" alt="Papeca" width={44} height={44} priority />
         <p className="eyebrow">PAPECA · USAHA LEBIH TERTATA</p>
         <h1>Selamat datang kembali</h1>
         <p className="muted">Masuk untuk mengelola penjualan dan operasional bisnismu.</p>

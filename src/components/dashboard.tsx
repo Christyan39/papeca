@@ -837,7 +837,7 @@ export function Dashboard({
       {mobileNav && <button className="mobile-backdrop" aria-label="Tutup menu" onClick={() => setMobileNav(false)} />}
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark brand-small">P</div>
+          <Image className="brand-mark brand-small" src="/papeca-hood.svg" alt="" width={38} height={38} aria-hidden="true" />
           <div><strong>PAPECA</strong><small>OPERASIONAL USAHA</small></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Tutup"><X size={18} /></button>
         </div>

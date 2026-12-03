@@ -1,11 +1,12 @@
 import Link from "next/link";
+import Image from "next/image";
 import { RegisterForm } from "@/components/register-form";
 
 export default function RegisterPage() {
   return (
     <main className="auth-page">
       <section className="auth-card auth-card-wide">
-        <div className="brand-mark">P</div>
+        <Image className="brand-mark" src="/papeca-hood.svg" alt="Papeca" width={44} height={44} priority />
         <p className="eyebrow">MULAI DENGAN PAPECA</p>
         <h1>Daftarkan bisnis</h1>
         <p className="muted">Buat ruang kerja bisnis dan akun owner dalam satu langkah.</p>

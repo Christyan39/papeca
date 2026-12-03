@@ -8,6 +8,9 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 export const metadata: Metadata = {
   title: "Papeca — Kasir & operasional usaha",
   description: "Kelola menu, stok bahan, pesanan, pembelian, dan pembukuan dalam satu tempat.",
+  icons: {
+    icon: "/papeca-hood.svg",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
